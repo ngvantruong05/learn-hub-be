@@ -1,0 +1,36 @@
+from typing import Annotated
+
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.core.exceptions import UnauthorizedError
+from app.core.security import verify_token
+from app.repositories.user_repository import UserRepository
+from app.schemas.user import AuthUser
+from app.services.user_service import UserService
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_db(request: Request) -> AsyncDatabase:
+    return request.app.state.db
+
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> AuthUser:
+    if credentials is None:
+        raise UnauthorizedError("Missing bearer token")
+    return await verify_token(credentials.credentials)
+
+
+Database = Annotated[AsyncDatabase, Depends(get_db)]
+CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
+
+
+def get_user_service(db: Database) -> UserService:
+    return UserService(UserRepository(db))
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
