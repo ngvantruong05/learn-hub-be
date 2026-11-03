@@ -1,14 +1,22 @@
 import logging
 
 import firebase_admin
-from firebase_admin import auth
+from firebase_admin import auth, credentials
+from google.auth.credentials import AnonymousCredentials
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ServiceUnavailableError, UnauthorizedError
 from app.schemas.user import AuthUser
 
 logger = logging.getLogger(__name__)
+
+
+class _VerifyOnlyCredential(credentials.Base):
+    """Verifying ID tokens only needs Google's public keys, not a service account."""
+
+    def get_credential(self):
+        return AnonymousCredentials()
 
 
 def init_firebase() -> None:
@@ -18,8 +26,9 @@ def init_firebase() -> None:
         settings = get_settings()
         if not settings.firebase_project_id:
             logger.warning("FIREBASE_PROJECT_ID is not set, authenticated requests will fail")
-        # Verifying ID tokens only needs the project id, no service account required
-        firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
+        firebase_admin.initialize_app(
+            _VerifyOnlyCredential(), options={"projectId": settings.firebase_project_id}
+        )
 
 
 async def verify_token(token: str) -> AuthUser:
@@ -27,6 +36,8 @@ async def verify_token(token: str) -> AuthUser:
         decoded = await run_in_threadpool(auth.verify_id_token, token)
     except auth.ExpiredIdTokenError as e:
         raise UnauthorizedError("Token has expired") from e
+    except auth.CertificateFetchError as e:
+        raise ServiceUnavailableError("Cannot verify token right now") from e
     except (auth.InvalidIdTokenError, ValueError) as e:
         raise UnauthorizedError("Invalid token") from e
 

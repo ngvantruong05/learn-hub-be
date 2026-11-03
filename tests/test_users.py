@@ -2,11 +2,20 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
+from app.core.security import init_firebase
 from app.main import app
 
 
 def test_requires_token():
     response = TestClient(app).get("/api/v1/users/me")
+    assert response.status_code == 401
+
+
+def test_rejects_invalid_token():
+    init_firebase()
+    response = TestClient(app).get(
+        "/api/v1/users/me", headers={"Authorization": "Bearer not-a-jwt"}
+    )
     assert response.status_code == 401
 
 
