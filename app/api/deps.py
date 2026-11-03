@@ -4,10 +4,13 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.core.config import get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.security import verify_token
+from app.repositories.quiz_repository import QuizRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import AuthUser
+from app.services.quiz_service import QuizService
 from app.services.user_service import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -34,3 +37,11 @@ def get_user_service(db: Database) -> UserService:
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+def get_quiz_service(db: Database) -> QuizService:
+    settings = get_settings()
+    return QuizService(QuizRepository(db), settings.max_quizzes_per_user)
+
+
+QuizServiceDep = Annotated[QuizService, Depends(get_quiz_service)]

@@ -1,4 +1,4 @@
-from pymongo import ASCENDING, AsyncMongoClient
+from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
@@ -14,3 +14,5 @@ async def create_indexes(db: AsyncDatabase) -> None:
         unique=True,
         partialFilterExpression={"username": {"$type": "string"}},
     )
+    await db.quizzes.create_index([("owner_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.quizzes.create_index([("is_public", ASCENDING), ("created_at", DESCENDING)])

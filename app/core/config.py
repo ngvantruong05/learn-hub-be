@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     firebase_project_id: str = ""
 
+    max_quizzes_per_user: int = 100
+
 
 @lru_cache
 def get_settings() -> Settings:
