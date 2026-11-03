@@ -16,3 +16,7 @@ async def create_indexes(db: AsyncDatabase) -> None:
     )
     await db.quizzes.create_index([("owner_id", ASCENDING), ("created_at", DESCENDING)])
     await db.quizzes.create_index([("is_public", ASCENDING), ("created_at", DESCENDING)])
+    await db.quiz_generations.create_index([("owner_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.quiz_generations.create_index(
+        [("owner_id", ASCENDING), ("source_key", ASCENDING), ("created_at", DESCENDING)]
+    )

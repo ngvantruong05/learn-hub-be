@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -9,8 +10,10 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.security import init_firebase
 from app.db.mongo import create_client, create_indexes
+from app.repositories.generation_repository import GenerationRepository
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -21,6 +24,12 @@ async def lifespan(app: FastAPI):
     client = create_client(settings)
     app.state.db = client[settings.mongo_db_name]
     await create_indexes(app.state.db)
+
+    # Background jobs live in this process, so anything unfinished was lost on restart
+    failed = await GenerationRepository(app.state.db).fail_unfinished("Server restarted")
+    if failed:
+        logger.info("Marked %d unfinished quiz generations as failed", failed)
+    app.state.generation_semaphore = asyncio.Semaphore(settings.max_concurrent_generations)
 
     yield
 

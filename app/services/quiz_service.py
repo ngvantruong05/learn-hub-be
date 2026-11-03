@@ -11,10 +11,13 @@ class QuizService:
         self.repository = repository
         self.max_quizzes_per_user = max_quizzes_per_user
 
-    async def create(self, owner_id: str, payload: QuizCreate) -> Quiz:
+    async def ensure_quota(self, owner_id: str, reserved: int = 0) -> None:
         count = await self.repository.count_by_owner(owner_id)
-        if count >= self.max_quizzes_per_user:
+        if count + reserved >= self.max_quizzes_per_user:
             raise ForbiddenError(f"Quiz limit reached ({self.max_quizzes_per_user})")
+
+    async def create(self, owner_id: str, payload: QuizCreate) -> Quiz:
+        await self.ensure_quota(owner_id)
 
         now = datetime.now(UTC)
         data = payload.model_dump(mode="json")
@@ -30,6 +33,9 @@ class QuizService:
     async def get(self, quiz_id: str, viewer_id: str) -> Quiz:
         doc = await self._get_visible(quiz_id, viewer_id)
         return Quiz.model_validate(doc)
+
+    async def exists(self, quiz_id: str) -> bool:
+        return await self.repository.get(quiz_id) is not None
 
     async def search(self, f: QuizFilter, sort: QuizSort, page: int, page_size: int) -> QuizPage:
         items, total = await self.repository.find(

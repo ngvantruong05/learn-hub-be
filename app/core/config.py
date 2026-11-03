@@ -19,7 +19,25 @@ class Settings(BaseSettings):
 
     firebase_project_id: str = ""
 
+    gemini_api_key: str = ""
+    # Flash-Lite does not think, answers fastest and gave the same quality in our tests;
+    # the bigger models are only used when it is overloaded
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: list[str] = ["gemini-3.6-flash", "gemini-3.8-flash"]
+    gemini_thinking_level: str = "LOW"
+    gemini_timeout_seconds: int = 120
+
+    # Input sent to the AI grows with the number of questions, capped by MAX_TEXT_CHARS
+    chars_per_question: int = 2500
+    min_source_chars: int = 10_000
+
+    max_generations_per_day: int = 20
+    max_active_generations_per_user: int = 2
+
     max_quizzes_per_user: int = 100
+    max_upload_mb: int = 15
+    max_pdf_pages: int = 200
+    max_concurrent_generations: int = 3
 
 
 @lru_cache

@@ -1,0 +1,66 @@
+from pydantic import TypeAdapter, ValidationError
+
+from app.core.exceptions import AppError
+from app.schemas.generation import GeneratedQuestion, GeneratedQuiz, GenerationOptions
+from app.schemas.quiz import Question, QuestionType, QuizCreate
+
+question_adapter = TypeAdapter(Question)
+
+
+def to_quiz(generated: GeneratedQuiz, options: GenerationOptions) -> QuizCreate:
+    """Turns the raw AI output into a valid quiz, dropping broken or repeated questions."""
+    allowed = set(options.question_types)
+    questions, seen = [], set()
+
+    for item in generated.questions:
+        if item.type not in allowed:
+            continue
+        key = " ".join(item.question.lower().split())
+        if key in seen:
+            continue
+        question = to_question(item)
+        if question is not None:
+            seen.add(key)
+            questions.append(question)
+
+    if not questions:
+        raise AppError("The AI could not create questions from this material")
+
+    return QuizCreate(
+        title=(generated.title.strip() or "Untitled quiz")[:200],
+        description=generated.description.strip()[:2000] or None,
+        categories=list(dict.fromkeys(generated.categories))[:5],
+        difficulty=options.difficulty,
+        is_public=options.is_public,
+        questions=questions[: options.question_count],
+    )
+
+
+def to_question(item: GeneratedQuestion) -> Question | None:
+    data = {
+        "type": item.type,
+        "question": item.question,
+        "explanation": item.explanation or None,
+        "source_excerpt": (item.source_excerpt or "")[:500] or None,
+        "source_page": item.source_page if item.source_page and item.source_page > 0 else None,
+    }
+    answers = _clean_list(item.answers)
+
+    match item.type:
+        case QuestionType.MULTIPLE_CHOICE:
+            data.update(options=_clean_list(item.options), answer=item.correct_option)
+        case QuestionType.TRUE_FALSE:
+            data["answer"] = item.is_true
+        case QuestionType.FILL_BLANK:
+            data["accepted_answers"] = answers[:10]
+        case QuestionType.SHORT_ANSWER:
+            data["sample_answers"] = answers[:5]
+
+    try:
+        return question_adapter.validate_python(data)
+    except ValidationError:
+        return None
+
+
+def _clean_list(values: list[str] | None) -> list[str]:
+    return list(dict.fromkeys(v.strip() for v in values or [] if v and v.strip()))

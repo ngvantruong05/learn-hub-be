@@ -13,6 +13,7 @@ def quiz_payload(**overrides):
         "is_public": False,
         "questions": [
             {
+                "type": "multiple_choice",
                 "question": "What is the unit of force?",
                 "options": ["Joule", "Newton", "Watt", "Pascal"],
                 "answer": 1,
@@ -40,6 +41,47 @@ def test_create_quiz_rejects_answer_out_of_range(client):
 
     response = client.post(URL, json=payload)
     assert response.status_code == 422
+
+
+def test_create_quiz_with_every_question_type(client):
+    questions = [
+        quiz_payload()["questions"][0],
+        {"type": "true_false", "question": "Force is measured in joules.", "answer": False},
+        {
+            "type": "fill_blank",
+            "question": "The SI unit of force is the ___.",
+            "accepted_answers": ["newton", "N"],
+        },
+        {
+            "type": "short_answer",
+            "question": "State Newton's first law.",
+            "sample_answers": ["An object keeps its state of motion unless a force acts on it."],
+            "source_excerpt": "An object at rest stays at rest...",
+            "source_page": 3,
+        },
+    ]
+
+    response = client.post(URL, json=quiz_payload(questions=questions))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert [q["type"] for q in body["questions"]] == [
+        "multiple_choice",
+        "true_false",
+        "fill_blank",
+        "short_answer",
+    ]
+    assert body["questions"][3]["source_page"] == 3
+
+
+def test_create_quiz_rejects_invalid_typed_questions(client):
+    no_blank = {"type": "fill_blank", "question": "No blank here", "accepted_answers": ["x"]}
+    no_samples = {"type": "short_answer", "question": "Why?", "sample_answers": []}
+    unknown = {"type": "essay", "question": "Write"}
+
+    for question in (no_blank, no_samples, unknown):
+        response = client.post(URL, json=quiz_payload(questions=[question]))
+        assert response.status_code == 422
 
 
 def test_create_quiz_respects_limit(client, max_quizzes):

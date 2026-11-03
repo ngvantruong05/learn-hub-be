@@ -7,9 +7,12 @@ from pymongo.asynchronous.database import AsyncDatabase
 from app.core.config import get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.security import verify_token
+from app.repositories.generation_repository import GenerationRepository
 from app.repositories.quiz_repository import QuizRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import AuthUser
+from app.services.ai.gemini import get_quiz_generator
+from app.services.generation_service import GenerationLimits, GenerationService
 from app.services.quiz_service import QuizService
 from app.services.user_service import UserService
 
@@ -45,3 +48,25 @@ def get_quiz_service(db: Database) -> QuizService:
 
 
 QuizServiceDep = Annotated[QuizService, Depends(get_quiz_service)]
+
+
+def get_generation_service(
+    request: Request, db: Database, quiz_service: QuizServiceDep
+) -> GenerationService:
+    settings = get_settings()
+    limits = GenerationLimits(
+        max_per_day=settings.max_generations_per_day,
+        max_active=settings.max_active_generations_per_user,
+        chars_per_question=settings.chars_per_question,
+        min_source_chars=settings.min_source_chars,
+    )
+    return GenerationService(
+        GenerationRepository(db),
+        quiz_service,
+        get_quiz_generator(),
+        request.app.state.generation_semaphore,
+        limits,
+    )
+
+
+GenerationServiceDep = Annotated[GenerationService, Depends(get_generation_service)]

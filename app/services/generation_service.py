@@ -1,0 +1,153 @@
+import asyncio
+import hashlib
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from app.core.exceptions import AppError, NotFoundError, TooManyRequestsError
+from app.repositories.generation_repository import GenerationRepository
+from app.schemas.generation import Generation, GenerationOptions, GenerationStatus, SourceType
+from app.services.ai.gemini import QuizGenerator
+from app.services.ai.quiz_mapper import to_quiz
+from app.services.documents.content import MAX_TEXT_CHARS, SourceContent
+from app.services.quiz_service import QuizService
+
+SourceLoader = Callable[[], Awaitable[SourceContent]]
+
+logger = logging.getLogger(__name__)
+
+DAY = timedelta(days=1)
+
+
+@dataclass
+class GenerationLimits:
+    max_per_day: int
+    max_active: int
+    chars_per_question: int
+    min_source_chars: int
+
+    def source_budget(self, question_count: int) -> int:
+        budget = max(self.min_source_chars, question_count * self.chars_per_question)
+        return min(budget, MAX_TEXT_CHARS)
+
+
+def make_source_key(kind: str, payload: bytes, options: GenerationOptions) -> str:
+    digest = hashlib.sha256(kind.encode())
+    digest.update(payload)
+    digest.update(options.model_dump_json().encode())
+    return digest.hexdigest()
+
+
+class GenerationService:
+    def __init__(
+        self,
+        repository: GenerationRepository,
+        quiz_service: QuizService,
+        generator: QuizGenerator,
+        semaphore: asyncio.Semaphore,
+        limits: GenerationLimits,
+    ):
+        self.repository = repository
+        self.quiz_service = quiz_service
+        self.generator = generator
+        self.semaphore = semaphore
+        self.limits = limits
+
+    async def start(
+        self,
+        owner_id: str,
+        source_type: SourceType,
+        source_name: str | None,
+        source_key: str,
+        options: GenerationOptions,
+        force_new: bool = False,
+    ) -> tuple[Generation, bool]:
+        """Returns the generation and whether a new job has to run."""
+        since = datetime.now(UTC) - DAY
+
+        # Same material and options sent again (double tap, retry): reuse instead of
+        # paying for another AI call
+        if not force_new:
+            existing = await self._find_reusable(owner_id, source_key, since)
+            if existing is not None:
+                return existing, False
+
+        active = await self.repository.count_active(owner_id)
+        if active >= self.limits.max_active:
+            raise TooManyRequestsError("Please wait for your current quizzes to finish")
+        if await self.repository.count_billable_since(owner_id, since) >= self.limits.max_per_day:
+            raise TooManyRequestsError(
+                f"Daily limit of {self.limits.max_per_day} AI quizzes reached, try again tomorrow"
+            )
+        await self.quiz_service.ensure_quota(owner_id, reserved=active)
+
+        now = datetime.now(UTC)
+        doc = await self.repository.insert(
+            {
+                "owner_id": owner_id,
+                "status": GenerationStatus.PENDING.value,
+                "source_type": source_type.value,
+                "source_name": source_name,
+                "source_key": source_key,
+                "options": options.model_dump(mode="json"),
+                "quiz_id": None,
+                "error": None,
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+        return Generation.model_validate(doc), True
+
+    async def run(
+        self,
+        generation_id: str,
+        owner_id: str,
+        options: GenerationOptions,
+        load_source: SourceLoader,
+    ) -> None:
+        async with self.semaphore:
+            await self.repository.set_status(generation_id, GenerationStatus.PROCESSING)
+            try:
+                source = await load_source()
+                source.limit_to(self.limits.source_budget(options.question_count))
+                await self.repository.set_fields(
+                    generation_id, extraction=source.extraction.model_dump()
+                )
+                result = await self.generator.generate_quiz(source, options)
+                await self.repository.set_fields(generation_id, usage=result.usage.model_dump())
+                quiz = await self.quiz_service.create(owner_id, to_quiz(result.quiz, options))
+            except AppError as e:
+                await self.repository.set_status(
+                    generation_id, GenerationStatus.FAILED, error=e.message
+                )
+            except Exception:
+                logger.exception("Quiz generation %s failed", generation_id)
+                await self.repository.set_status(
+                    generation_id, GenerationStatus.FAILED, error="Unexpected error"
+                )
+            else:
+                await self.repository.set_status(
+                    generation_id, GenerationStatus.COMPLETED, quiz_id=quiz.id
+                )
+
+    async def get(self, generation_id: str, owner_id: str) -> Generation:
+        doc = await self.repository.get(generation_id, owner_id)
+        if doc is None:
+            raise NotFoundError("Generation not found")
+        return Generation.model_validate(doc)
+
+    async def list_recent(self, owner_id: str, limit: int = 10) -> list[Generation]:
+        docs = await self.repository.list_recent(owner_id, limit)
+        return [Generation.model_validate(doc) for doc in docs]
+
+    async def _find_reusable(
+        self, owner_id: str, source_key: str, since: datetime
+    ) -> Generation | None:
+        doc = await self.repository.find_reusable(owner_id, source_key, since)
+        if doc is None:
+            return None
+        # The quiz may have been deleted since, then a new one is needed
+        if doc.get("quiz_id") and not await self.quiz_service.exists(doc["quiz_id"]):
+            return None
+        return Generation.model_validate(doc)
