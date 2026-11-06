@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     max_generations_per_day: int = 20
     max_active_generations_per_user: int = 2
 
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
+    download_link_seconds: int = 300
+
+    max_material_mb: int = 10
+    max_storage_mb_per_user: int = 500
+
     max_quizzes_per_user: int = 100
     max_upload_mb: int = 15
     max_pdf_pages: int = 200

@@ -34,6 +34,9 @@ class QuizService:
         doc = await self._get_visible(quiz_id, viewer_id)
         return Quiz.model_validate(doc)
 
+    async def count(self, owner_id: str) -> int:
+        return await self.repository.count_by_owner(owner_id)
+
     async def exists(self, quiz_id: str) -> bool:
         return await self.repository.get(quiz_id) is not None
 

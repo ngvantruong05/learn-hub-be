@@ -2,9 +2,10 @@
 name = "learn-hub-be"
 version = "0.1.0"
 description = "Backend API for LearnHub"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "cloudinary>=1.47.0",
     "fastapi>=0.162.0",
     "firebase-admin>=7.7.0",
     "google-genai>=2.34.0",
@@ -27,7 +28,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

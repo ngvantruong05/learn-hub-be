@@ -52,6 +52,17 @@ class UserUpdate(BaseModel):
     preferences: UserPreferences | None = None
 
 
+class UsageItem(BaseModel):
+    used: int
+    limit: int
+
+
+class Usage(BaseModel):
+    quizzes: UsageItem
+    storage_bytes: UsageItem
+    ai_generations_today: UsageItem
+
+
 class UsernameAvailability(BaseModel):
     username: str
     available: bool

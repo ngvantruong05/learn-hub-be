@@ -7,13 +7,18 @@ from pymongo.asynchronous.database import AsyncDatabase
 from app.core.config import get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.security import verify_token
+from app.repositories.attempt_repository import AttemptRepository
 from app.repositories.generation_repository import GenerationRepository
+from app.repositories.material_repository import MaterialRepository
 from app.repositories.quiz_repository import QuizRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import AuthUser
 from app.services.ai.gemini import get_quiz_generator
+from app.services.attempt_service import AttemptService
 from app.services.generation_service import GenerationLimits, GenerationService
+from app.services.material_service import MaterialLimits, MaterialService
 from app.services.quiz_service import QuizService
+from app.services.storage.cloudinary_storage import get_file_storage
 from app.services.user_service import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -70,3 +75,22 @@ def get_generation_service(
 
 
 GenerationServiceDep = Annotated[GenerationService, Depends(get_generation_service)]
+
+
+def get_attempt_service(db: Database, quiz_service: QuizServiceDep) -> AttemptService:
+    return AttemptService(AttemptRepository(db), quiz_service)
+
+
+AttemptServiceDep = Annotated[AttemptService, Depends(get_attempt_service)]
+
+
+def get_material_service(db: Database) -> MaterialService:
+    settings = get_settings()
+    limits = MaterialLimits(
+        max_storage_bytes=settings.max_storage_mb_per_user * 1024 * 1024,
+        download_link_seconds=settings.download_link_seconds,
+    )
+    return MaterialService(MaterialRepository(db), get_file_storage(), limits)
+
+
+MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]

@@ -131,6 +131,9 @@ class GenerationService:
                     generation_id, GenerationStatus.COMPLETED, quiz_id=quiz.id
                 )
 
+    async def used_today(self, owner_id: str) -> int:
+        return await self.repository.count_billable_since(owner_id, datetime.now(UTC) - DAY)
+
     async def get(self, generation_id: str, owner_id: str) -> Generation:
         doc = await self.repository.get(generation_id, owner_id)
         if doc is None:

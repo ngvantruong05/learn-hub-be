@@ -26,6 +26,10 @@ class ConflictError(AppError):
     status_code = 409
 
 
+class ValidationAppError(AppError):
+    status_code = 422
+
+
 class PayloadTooLargeError(AppError):
     status_code = 413
 

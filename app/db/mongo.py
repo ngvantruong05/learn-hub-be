@@ -20,3 +20,15 @@ async def create_indexes(db: AsyncDatabase) -> None:
     await db.quiz_generations.create_index(
         [("owner_id", ASCENDING), ("source_key", ASCENDING), ("created_at", DESCENDING)]
     )
+    await db.materials.create_index([("owner_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.materials.create_index([("is_public", ASCENDING), ("created_at", DESCENDING)])
+    await db.materials.create_index(
+        [("owner_id", ASCENDING), ("content_hash", ASCENDING)], unique=True
+    )
+    await db.attempts.create_index([("owner_id", ASCENDING), ("started_at", DESCENDING)])
+    # A learner has at most one unfinished attempt per quiz
+    await db.attempts.create_index(
+        [("owner_id", ASCENDING), ("quiz_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"status": "in_progress"},
+    )

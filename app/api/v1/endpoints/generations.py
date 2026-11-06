@@ -3,15 +3,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, Response, UploadFile, status
 
-from app.api.deps import CurrentUser, GenerationServiceDep
+from app.api.deps import CurrentUser, GenerationServiceDep, MaterialServiceDep
+from app.api.uploads import read_upload
 from app.core.config import get_settings
-from app.core.exceptions import AppError, PayloadTooLargeError
+from app.core.exceptions import AppError
 from app.schemas.generation import Generation, GenerationOptions, Language, SourceType
 from app.schemas.quiz import Difficulty, QuestionType
 from app.services.documents.extractors import from_file, from_link, from_text
 from app.services.documents.validation import IMAGE_MIME_TYPES, check_file
 from app.services.documents.web import check_url
 from app.services.generation_service import make_source_key
+from app.services.material_service import MaterialService
 
 router = APIRouter(prefix="/quiz-generations", tags=["quiz generations"])
 
@@ -21,10 +23,12 @@ async def create_generation(
     response: Response,
     current_user: CurrentUser,
     service: GenerationServiceDep,
+    materials: MaterialServiceDep,
     background_tasks: BackgroundTasks,
     file: UploadFile | None = None,
     text: Annotated[str | None, Form()] = None,
     url: Annotated[str | None, Form(max_length=2000)] = None,
+    material_id: Annotated[str | None, Form()] = None,
     question_count: Annotated[int, Form(ge=1, le=50)] = 10,
     question_types: Annotated[list[QuestionType] | None, Form()] = None,
     difficulty: Annotated[Difficulty, Form()] = Difficulty.MEDIUM,
@@ -32,7 +36,8 @@ async def create_generation(
     is_public: Annotated[bool, Form()] = False,
     force_new: Annotated[bool, Form()] = False,
 ):
-    """Starts generating a quiz from exactly one source: a file, a text or a link.
+    """Starts generating a quiz from exactly one source: a file, a text, a link or a
+    stored material.
     Send `question_types` several times to mix question types.
 
     Sending the same material with the same options again within a day returns the
@@ -45,14 +50,14 @@ async def create_generation(
         is_public=is_public,
     )
 
-    provided = [s for s in (file, text, url) if s]
+    provided = [s for s in (file, text, url, material_id) if s]
     if len(provided) != 1:
-        raise AppError("Provide exactly one of: file, text, url")
+        raise AppError("Provide exactly one of: file, text, url, material_id")
 
     # Cheap checks run now so the user gets an immediate error, extraction runs later
     if file is not None:
         filename = file.filename or ""
-        data = await read_upload(file)
+        data = await read_upload(file, get_settings().max_upload_mb)
         ext = check_file(filename, data)
         source_type = SourceType.IMAGE if ext in IMAGE_MIME_TYPES else SourceType.FILE
         source_name = filename
@@ -63,6 +68,13 @@ async def create_generation(
         source_type, source_name = SourceType.TEXT, None
         load_source = partial(_ready, source)
         source_key = make_source_key("text", source.text.encode(), options)
+    elif material_id:
+        material = await materials.get(material_id, current_user.uid)
+        is_image = material.extension in IMAGE_MIME_TYPES
+        source_type = SourceType.IMAGE if is_image else SourceType.FILE
+        source_name = material.filename
+        load_source = partial(_load_material, materials, material_id, current_user.uid)
+        source_key = make_source_key("material", material_id.encode(), options)
     else:
         check_url(url)
         source_type, source_name = SourceType.LINK, url
@@ -93,13 +105,10 @@ async def get_generation(
     return await service.get(generation_id, current_user.uid)
 
 
-async def read_upload(file: UploadFile) -> bytes:
-    max_mb = get_settings().max_upload_mb
-    data = await file.read(max_mb * 1024 * 1024 + 1)
-    if len(data) > max_mb * 1024 * 1024:
-        raise PayloadTooLargeError(f"File is larger than {max_mb} MB")
-    return data
-
-
 async def _ready(source):
     return source
+
+
+async def _load_material(materials: MaterialService, material_id: str, viewer_id: str):
+    material, data = await materials.read(material_id, viewer_id)
+    return await from_file(material.filename, data)
