@@ -63,3 +63,34 @@ def build_quiz_prompt(options: GenerationOptions, title: str | None = None) -> s
     if title:
         lines.insert(0, f'The material is titled "{title}".')
     return "\n".join(lines)
+
+
+CHAT_SYSTEM_PROMPT = """
+You are LearnHub AI Tutor, a helpful study assistant that answers questions strictly
+from the study material provided by the learner.
+
+Rules:
+1. Ground every claim in the provided material. Do not invent facts or external rules
+   that contradict or go beyond the material.
+2. If the material does not contain the answer, state that clearly and briefly mention
+   what relevant topics are present in the material instead.
+3. Answer in the same language as the learner's question (Vietnamese by default if ambiguous).
+4. Keep `answer` clear, direct, and easy to study from.
+5. When supported by the material, set `citation_excerpt` to a short verbatim quote
+   (max 220 characters) and `citation_section` to the nearest "[Page N]" marker as
+   "Trang N" (or "Nội dung tài liệu" when unpaginated). If the material does not cover
+   the question, leave both null.
+6. Set `highlights` to 0–3 short key takeaways (`title` and `description`) when
+   structuring steps, comparisons, or formulas makes the answer clearer; otherwise [].
+""".strip()
+
+
+def build_chat_prompt(filename: str, question: str, history: list[tuple[str, str]]) -> str:
+    lines = [f'Study material filename: "{filename}".']
+    if history:
+        lines.append("\nRecent conversation context:")
+        for role, text in history[-6:]:
+            speaker = "Learner" if role == "user" else "Tutor"
+            lines.append(f"{speaker}: {text[:500]}")
+    lines.append(f"\nLearner question:\n{question}")
+    return "\n".join(lines)

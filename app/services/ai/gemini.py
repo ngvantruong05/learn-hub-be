@@ -1,15 +1,22 @@
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from google import genai
 from google.genai import errors, types
+from pydantic import BaseModel
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.schemas.generation import GeneratedQuiz, GenerationOptions, TokenUsage
-from app.services.ai.prompts import QUIZ_SYSTEM_PROMPT, build_quiz_prompt
+from app.schemas.material_chat import GeneratedChatReply
+from app.services.ai.prompts import (
+    CHAT_SYSTEM_PROMPT,
+    QUIZ_SYSTEM_PROMPT,
+    build_chat_prompt,
+    build_quiz_prompt,
+)
 from app.services.documents.content import SourceContent
 
 logger = logging.getLogger(__name__)
@@ -18,6 +25,8 @@ logger = logging.getLogger(__name__)
 RETRYABLE_STATUS_CODES = {429, 500, 503, 504}
 # Extra attempts on the same model when the JSON comes back broken
 INVALID_RESPONSE_RETRIES = 1
+
+T = TypeVar("T", bound=BaseModel)
 
 
 class AIError(AppError):
@@ -30,13 +39,35 @@ class GenerationResult:
     usage: TokenUsage
 
 
+@dataclass
+class ChatGenerationResult:
+    reply: GeneratedChatReply
+    usage: TokenUsage
+
+
 class QuizGenerator(Protocol):
     async def generate_quiz(
         self, source: SourceContent, options: GenerationOptions
     ) -> GenerationResult: ...
 
 
-class GeminiQuizGenerator:
+class MaterialChatResponder(Protocol):
+    async def answer_question(
+        self,
+        source: SourceContent,
+        filename: str,
+        question: str,
+        history: list[tuple[str, str]],
+    ) -> ChatGenerationResult: ...
+
+
+def _source_part(source: SourceContent) -> types.Part:
+    if source.data is not None:
+        return types.Part.from_bytes(data=source.data, mime_type=source.mime_type)
+    return types.Part.from_text(text=source.text or "")
+
+
+class _GeminiRunner:
     def __init__(self, api_key: str, models: list[str], timeout_seconds: int, thinking_level: str):
         # The SDK retries 5 times with up to 60s backoff by default, which can stall a job
         # for minutes. Keep it short and let the fallback models take over instead.
@@ -49,22 +80,21 @@ class GeminiQuizGenerator:
         # Thinking tokens are billed as output; LOW removed them without hurting quality
         self.thinking = types.ThinkingConfig(thinking_level=thinking_level)
 
-    async def generate_quiz(
-        self, source: SourceContent, options: GenerationOptions
-    ) -> GenerationResult:
-        if source.data is not None:
-            material = types.Part.from_bytes(data=source.data, mime_type=source.mime_type)
-        else:
-            material = types.Part.from_text(text=source.text)
-
+    async def generate_structured(
+        self,
+        *,
+        contents: list[types.Part | str],
+        system_instruction: str,
+        response_schema: type[T],
+        temperature: float,
+    ) -> tuple[T, TokenUsage]:
         config = types.GenerateContentConfig(
-            system_instruction=QUIZ_SYSTEM_PROMPT,
+            system_instruction=system_instruction,
             response_mime_type="application/json",
-            response_schema=GeneratedQuiz,
-            temperature=0.7,
+            response_schema=response_schema,
+            temperature=temperature,
             thinking_config=self.thinking,
         )
-        contents = [material, build_quiz_prompt(options, source.title)]
 
         quota_hit = invalid_response = False
         for model in self.models:
@@ -80,8 +110,8 @@ class GeminiQuizGenerator:
                     quota_hit = quota_hit or e.code == 429
                     break
 
-                if isinstance(response.parsed, GeneratedQuiz):
-                    return GenerationResult(response.parsed, _usage(model, response))
+                if isinstance(response.parsed, response_schema):
+                    return response.parsed, _usage(model, response)
                 logger.warning("Gemini model %s returned invalid JSON", model)
                 invalid_response = True
 
@@ -90,6 +120,36 @@ class GeminiQuizGenerator:
         if quota_hit:
             raise AIError("The free AI quota is used up for now, please try again later")
         raise AIError("The AI service is busy, please try again later")
+
+
+class GeminiQuizGenerator(_GeminiRunner):
+    async def generate_quiz(
+        self, source: SourceContent, options: GenerationOptions
+    ) -> GenerationResult:
+        parsed, usage = await self.generate_structured(
+            contents=[_source_part(source), build_quiz_prompt(options, source.title)],
+            system_instruction=QUIZ_SYSTEM_PROMPT,
+            response_schema=GeneratedQuiz,
+            temperature=0.7,
+        )
+        return GenerationResult(parsed, usage)
+
+
+class GeminiMaterialChat(_GeminiRunner):
+    async def answer_question(
+        self,
+        source: SourceContent,
+        filename: str,
+        question: str,
+        history: list[tuple[str, str]],
+    ) -> ChatGenerationResult:
+        parsed, usage = await self.generate_structured(
+            contents=[_source_part(source), build_chat_prompt(filename, question, history)],
+            system_instruction=CHAT_SYSTEM_PROMPT,
+            response_schema=GeneratedChatReply,
+            temperature=0.3,
+        )
+        return ChatGenerationResult(parsed, usage)
 
 
 def _usage(model: str, response: types.GenerateContentResponse) -> TokenUsage:
@@ -104,13 +164,22 @@ def _usage(model: str, response: types.GenerateContentResponse) -> TokenUsage:
     )
 
 
-@lru_cache
-def get_quiz_generator() -> QuizGenerator:
+def _runner_args() -> tuple[str, list[str], int, str]:
     settings = get_settings()
     models = [settings.gemini_model, *settings.gemini_fallback_models]
-    return GeminiQuizGenerator(
+    return (
         settings.gemini_api_key,
         models,
         settings.gemini_timeout_seconds,
         settings.gemini_thinking_level,
     )
+
+
+@lru_cache
+def get_quiz_generator() -> QuizGenerator:
+    return GeminiQuizGenerator(*_runner_args())
+
+
+@lru_cache
+def get_material_chat_responder() -> MaterialChatResponder:
+    return GeminiMaterialChat(*_runner_args())

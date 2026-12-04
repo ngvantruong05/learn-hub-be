@@ -32,3 +32,14 @@ async def create_indexes(db: AsyncDatabase) -> None:
         unique=True,
         partialFilterExpression={"status": "in_progress"},
     )
+    await db.material_chat_messages.create_index(
+        [
+            ("owner_id", ASCENDING),
+            ("material_id", ASCENDING),
+            ("hidden", ASCENDING),
+            ("created_at", ASCENDING),
+        ]
+    )
+    await db.material_chat_messages.create_index(
+        [("owner_id", ASCENDING), ("role", ASCENDING), ("created_at", DESCENDING)]
+    )

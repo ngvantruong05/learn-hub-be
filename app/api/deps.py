@@ -9,13 +9,15 @@ from app.core.exceptions import UnauthorizedError
 from app.core.security import verify_token
 from app.repositories.attempt_repository import AttemptRepository
 from app.repositories.generation_repository import GenerationRepository
+from app.repositories.material_chat_repository import MaterialChatRepository
 from app.repositories.material_repository import MaterialRepository
 from app.repositories.quiz_repository import QuizRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import AuthUser
-from app.services.ai.gemini import get_quiz_generator
+from app.services.ai.gemini import get_material_chat_responder, get_quiz_generator
 from app.services.attempt_service import AttemptService
 from app.services.generation_service import GenerationLimits, GenerationService
+from app.services.material_chat_service import MaterialChatLimits, MaterialChatService
 from app.services.material_service import MaterialLimits, MaterialService
 from app.services.quiz_service import QuizService
 from app.services.storage.cloudinary_storage import get_file_storage
@@ -94,3 +96,22 @@ def get_material_service(db: Database) -> MaterialService:
 
 
 MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]
+
+
+def get_material_chat_service(
+    db: Database, material_service: MaterialServiceDep
+) -> MaterialChatService:
+    settings = get_settings()
+    limits = MaterialChatLimits(
+        max_per_day=settings.max_chat_messages_per_day,
+        max_context_chars=settings.max_chat_context_chars,
+    )
+    return MaterialChatService(
+        MaterialChatRepository(db),
+        material_service,
+        get_material_chat_responder(),
+        limits,
+    )
+
+
+MaterialChatServiceDep = Annotated[MaterialChatService, Depends(get_material_chat_service)]

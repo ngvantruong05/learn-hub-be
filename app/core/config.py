@@ -33,6 +33,8 @@ class Settings(BaseSettings):
 
     max_generations_per_day: int = 20
     max_active_generations_per_user: int = 2
+    max_chat_messages_per_day: int = 50
+    max_chat_context_chars: int = 45_000
 
     cloudinary_cloud_name: str = ""
     cloudinary_api_key: str = ""
