@@ -10,6 +10,7 @@ from typing import Any
 from pymongo.errors import DuplicateKeyError
 
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.repositories.material_chat_repository import MaterialChatRepository
 from app.repositories.material_repository import MaterialFilter, MaterialRepository
 from app.schemas.material import DownloadLink, Material, MaterialPage, MaterialSort, MaterialUpdate
 from app.services.documents.validation import check_file
@@ -31,11 +32,16 @@ def display_name(filename: str) -> str:
 
 class MaterialService:
     def __init__(
-        self, repository: MaterialRepository, storage: FileStorage, limits: MaterialLimits
+        self,
+        repository: MaterialRepository,
+        storage: FileStorage,
+        limits: MaterialLimits,
+        chat_repository: MaterialChatRepository | None = None,
     ):
         self.repository = repository
         self.storage = storage
         self.limits = limits
+        self.chat_repository = chat_repository
 
     async def upload(
         self, owner_id: str, filename: str, data: bytes, is_public: bool
@@ -113,6 +119,8 @@ class MaterialService:
         # Storage first: if it fails the record stays, so the file is never orphaned
         await self.storage.delete(doc["storage_key"])
         await self.repository.delete(material_id)
+        if self.chat_repository is not None:
+            await self.chat_repository.hide_by_material(material_id)
 
     async def download_link(self, material_id: str, viewer_id: str) -> DownloadLink:
         doc = await self._get_visible(material_id, viewer_id)

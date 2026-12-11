@@ -6,6 +6,7 @@ from app.repositories.material_chat_repository import MaterialChatRepository
 from app.schemas.material_chat import (
     ChatCitation,
     ChatFeedback,
+    ChatHighlightPoint,
     ChatRole,
     MaterialChatExchange,
     MaterialChatMessage,
@@ -102,13 +103,21 @@ class MaterialChatService:
             result.reply.answer.strip()
             or "Mình chưa tìm thấy thông tin phù hợp trong tài liệu."
         )
+        highlights = [
+            ChatHighlightPoint(
+                title=h.title.strip()[:120],
+                description=h.description.strip()[:500],
+            )
+            for h in result.reply.highlights
+            if h.title.strip() and h.description.strip()
+        ][:3]
         assistant_doc = {
             "owner_id": viewer_id,
             "material_id": material_id,
             "role": ChatRole.ASSISTANT.value,
             "text": answer_text,
             "citation": citation.model_dump(mode="json") if citation else None,
-            "highlights": [h.model_dump(mode="json") for h in result.reply.highlights[:3]],
+            "highlights": [h.model_dump(mode="json") for h in highlights],
             "feedback": ChatFeedback.NONE.value,
             "usage": result.usage.model_dump(mode="json"),
             "hidden": False,

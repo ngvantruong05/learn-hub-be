@@ -92,7 +92,12 @@ def get_material_service(db: Database) -> MaterialService:
         max_storage_bytes=settings.max_storage_mb_per_user * 1024 * 1024,
         download_link_seconds=settings.download_link_seconds,
     )
-    return MaterialService(MaterialRepository(db), get_file_storage(), limits)
+    return MaterialService(
+        MaterialRepository(db),
+        get_file_storage(),
+        limits,
+        MaterialChatRepository(db),
+    )
 
 
 MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]

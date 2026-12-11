@@ -28,6 +28,11 @@ class ChatHighlightPoint(BaseModel):
     description: str = Field(max_length=500)
 
 
+class GeneratedChatHighlight(BaseModel):
+    title: str
+    description: str
+
+
 class MaterialChatMessage(BaseModel):
     id: str
     material_id: str
@@ -64,4 +69,4 @@ class GeneratedChatReply(BaseModel):
     answer: str
     citation_excerpt: str | None = None
     citation_section: str | None = None
-    highlights: list[ChatHighlightPoint] = []
+    highlights: list[GeneratedChatHighlight] = []

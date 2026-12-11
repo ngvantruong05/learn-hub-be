@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pymongo import ASCENDING, ReturnDocument
+from pymongo import DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.repositories.quiz_repository import serialize, to_object_id
@@ -19,10 +19,11 @@ class MaterialChatRepository:
             self.collection.find(
                 {"owner_id": owner_id, "material_id": material_id, "hidden": False}
             )
-            .sort("created_at", ASCENDING)
+            .sort("created_at", DESCENDING)
             .limit(limit)
         )
-        return [serialize(doc) async for doc in cursor]
+        rows = [doc async for doc in cursor]
+        return [serialize(doc) for doc in reversed(rows)]
 
     async def insert_many(self, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not docs:
@@ -60,6 +61,13 @@ class MaterialChatRepository:
     async def hide_thread(self, owner_id: str, material_id: str) -> int:
         result = await self.collection.update_many(
             {"owner_id": owner_id, "material_id": material_id, "hidden": False},
+            {"$set": {"hidden": True}},
+        )
+        return result.modified_count
+
+    async def hide_by_material(self, material_id: str) -> int:
+        result = await self.collection.update_many(
+            {"material_id": material_id, "hidden": False},
             {"$set": {"hidden": True}},
         )
         return result.modified_count
