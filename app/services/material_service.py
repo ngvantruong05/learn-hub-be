@@ -8,13 +8,14 @@ from pathlib import PureWindowsPath
 from typing import Any
 
 from pymongo.errors import DuplicateKeyError
+from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.repositories.material_chat_repository import MaterialChatRepository
 from app.repositories.material_repository import MaterialFilter, MaterialRepository
 from app.schemas.material import DownloadLink, Material, MaterialPage, MaterialSort, MaterialUpdate
-from app.services.documents.validation import check_file
-from app.services.storage.cloudinary_storage import FileStorage
+from app.services.documents.extractors import check_upload
+from app.services.storage.s3_storage import FileStorage
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 class MaterialLimits:
     max_storage_bytes: int
     download_link_seconds: int
+    max_pages: int
 
 
 def display_name(filename: str) -> str:
@@ -47,7 +49,8 @@ class MaterialService:
         self, owner_id: str, filename: str, data: bytes, is_public: bool
     ) -> tuple[Material, bool]:
         """Returns the material and whether it was newly stored."""
-        extension = check_file(filename, data)
+        # Checked on upload, so quizzes and chat never fail later on a too long file
+        extension = await run_in_threadpool(check_upload, filename, data, self.limits.max_pages)
         content_hash = hashlib.sha256(data).hexdigest()
 
         existing = await self.repository.get_by_hash(owner_id, content_hash)

@@ -1,4 +1,8 @@
+import asyncio
+import io
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Protocol, TypeVar
@@ -25,6 +29,11 @@ logger = logging.getLogger(__name__)
 RETRYABLE_STATUS_CODES = {429, 500, 503, 504}
 # Extra attempts on the same model when the JSON comes back broken
 INVALID_RESPONSE_RETRIES = 1
+# Bigger files, like long scanned PDFs, go through the Files API once instead of being
+# resent inline with every retry and fallback model
+MAX_INLINE_BYTES = 20 * 1024 * 1024
+FILE_READY_CHECKS = 30
+FILE_READY_CHECK_SECONDS = 2
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -59,12 +68,6 @@ class MaterialChatResponder(Protocol):
         question: str,
         history: list[tuple[str, str]],
     ) -> ChatGenerationResult: ...
-
-
-def _source_part(source: SourceContent) -> types.Part:
-    if source.data is not None:
-        return types.Part.from_bytes(data=source.data, mime_type=source.mime_type)
-    return types.Part.from_text(text=source.text or "")
 
 
 class _GeminiRunner:
@@ -121,17 +124,57 @@ class _GeminiRunner:
             raise AIError("The free AI quota is used up for now, please try again later")
         raise AIError("The AI service is busy, please try again later")
 
+    @asynccontextmanager
+    async def source_part(self, source: SourceContent) -> AsyncIterator[types.Part]:
+        if source.data is None:
+            yield types.Part.from_text(text=source.text or "")
+        elif len(source.data) <= MAX_INLINE_BYTES:
+            yield types.Part.from_bytes(data=source.data, mime_type=source.mime_type)
+        else:
+            file = await self._upload(source.data, source.mime_type)
+            try:
+                yield types.Part.from_uri(file_uri=file.uri, mime_type=source.mime_type)
+            finally:
+                await self._delete(file.name)
+
+    async def _upload(self, data: bytes, mime_type: str) -> types.File:
+        try:
+            file = await self.client.aio.files.upload(
+                file=io.BytesIO(data), config=types.UploadFileConfig(mime_type=mime_type)
+            )
+            for _ in range(FILE_READY_CHECKS):
+                if file.state != types.FileState.PROCESSING:
+                    break
+                await asyncio.sleep(FILE_READY_CHECK_SECONDS)
+                file = await self.client.aio.files.get(name=file.name)
+        except errors.APIError as e:
+            logger.warning("Gemini file upload failed: %s %s", e.code, e.status)
+            raise AIError("The AI could not read this file, please try again later") from e
+
+        if file.state in (types.FileState.PROCESSING, types.FileState.FAILED):
+            await self._delete(file.name)
+            raise AIError("The AI could not read this file")
+        return file
+
+    async def _delete(self, name: str) -> None:
+        try:
+            await self.client.aio.files.delete(name=name)
+        except errors.APIError as e:
+            # Not fatal, uploaded files expire after 48 hours anyway
+            logger.warning("Gemini file %s was not deleted: %s", name, e.code)
+
 
 class GeminiQuizGenerator(_GeminiRunner):
     async def generate_quiz(
         self, source: SourceContent, options: GenerationOptions
     ) -> GenerationResult:
-        parsed, usage = await self.generate_structured(
-            contents=[_source_part(source), build_quiz_prompt(options, source.title)],
-            system_instruction=QUIZ_SYSTEM_PROMPT,
-            response_schema=GeneratedQuiz,
-            temperature=0.7,
-        )
+        async with self.source_part(source) as part:
+            parsed, usage = await self.generate_structured(
+                contents=[part, build_quiz_prompt(options, source.title)],
+                system_instruction=QUIZ_SYSTEM_PROMPT,
+                response_schema=GeneratedQuiz,
+                temperature=0.7,
+            )
         return GenerationResult(parsed, usage)
 
 
@@ -143,12 +186,13 @@ class GeminiMaterialChat(_GeminiRunner):
         question: str,
         history: list[tuple[str, str]],
     ) -> ChatGenerationResult:
-        parsed, usage = await self.generate_structured(
-            contents=[_source_part(source), build_chat_prompt(filename, question, history)],
-            system_instruction=CHAT_SYSTEM_PROMPT,
-            response_schema=GeneratedChatReply,
-            temperature=0.3,
-        )
+        async with self.source_part(source) as part:
+            parsed, usage = await self.generate_structured(
+                contents=[part, build_chat_prompt(filename, question, history)],
+                system_instruction=CHAT_SYSTEM_PROMPT,
+                response_schema=GeneratedChatReply,
+                temperature=0.3,
+            )
         return ChatGenerationResult(parsed, usage)
 
 

@@ -16,6 +16,8 @@ TEXT_EXTENSIONS = {".txt", ".md"}
 SUPPORTED_EXTENSIONS = {PDF, DOCX, *IMAGE_MIME_TYPES, *TEXT_EXTENSIONS}
 
 MAX_DOCX_UNCOMPRESSED = 50 * 1024 * 1024
+# Images inside a .docx barely compress, so a big file legitimately unpacks to about its size
+MAX_DOCX_EXPANSION = 2
 MAX_DOCX_ENTRIES = 2000
 
 
@@ -70,5 +72,6 @@ def _check_docx_archive(data: bytes) -> None:
     if "word/document.xml" not in names:
         raise ExtractionError("Cannot read the .docx file")
     # Guards against zip bombs before python-docx unpacks anything
-    if len(entries) > MAX_DOCX_ENTRIES or sum(e.file_size for e in entries) > MAX_DOCX_UNCOMPRESSED:
+    max_size = max(MAX_DOCX_UNCOMPRESSED, len(data) * MAX_DOCX_EXPANSION)
+    if len(entries) > MAX_DOCX_ENTRIES or sum(e.file_size for e in entries) > max_size:
         raise ExtractionError("The .docx file is too large once uncompressed")

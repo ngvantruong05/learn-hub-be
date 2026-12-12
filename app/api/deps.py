@@ -20,7 +20,7 @@ from app.services.generation_service import GenerationLimits, GenerationService
 from app.services.material_chat_service import MaterialChatLimits, MaterialChatService
 from app.services.material_service import MaterialLimits, MaterialService
 from app.services.quiz_service import QuizService
-from app.services.storage.cloudinary_storage import get_file_storage
+from app.services.storage.s3_storage import get_file_storage
 from app.services.user_service import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -91,6 +91,7 @@ def get_material_service(db: Database) -> MaterialService:
     limits = MaterialLimits(
         max_storage_bytes=settings.max_storage_mb_per_user * 1024 * 1024,
         download_link_seconds=settings.download_link_seconds,
+        max_pages=settings.max_document_pages,
     )
     return MaterialService(
         MaterialRepository(db),

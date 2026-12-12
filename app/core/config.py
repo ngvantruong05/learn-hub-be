@@ -36,17 +36,22 @@ class Settings(BaseSettings):
     max_chat_messages_per_day: int = 50
     max_chat_context_chars: int = 45_000
 
-    cloudinary_cloud_name: str = ""
-    cloudinary_api_key: str = ""
-    cloudinary_api_secret: str = ""
+    # Materials are kept in a private Backblaze B2 bucket, reached through its S3 API
+    s3_endpoint_url: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
     download_link_seconds: int = 300
 
-    max_material_mb: int = 10
+    # Materials are sent to the same AI as direct uploads, so they share its size limit
+    max_material_mb: int = 50
     max_storage_mb_per_user: int = 500
 
     max_quizzes_per_user: int = 100
-    max_upload_mb: int = 15
-    max_pdf_pages: int = 200
+    # Gemini reads PDFs up to 50 MB, page count is the limit users actually see
+    max_upload_mb: int = 50
+    max_document_pages: int = 300
     max_concurrent_generations: int = 3
 
 

@@ -2,6 +2,7 @@ from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, Response, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, GenerationServiceDep, MaterialServiceDep
 from app.api.uploads import read_upload
@@ -9,8 +10,8 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.schemas.generation import Generation, GenerationOptions, Language, SourceType
 from app.schemas.quiz import Difficulty, QuestionType
-from app.services.documents.extractors import from_file, from_link, from_text
-from app.services.documents.validation import IMAGE_MIME_TYPES, check_file
+from app.services.documents.extractors import check_upload, from_file, from_link, from_text
+from app.services.documents.validation import IMAGE_MIME_TYPES
 from app.services.documents.web import check_url
 from app.services.generation_service import make_source_key
 from app.services.material_service import MaterialService
@@ -56,9 +57,10 @@ async def create_generation(
 
     # Cheap checks run now so the user gets an immediate error, extraction runs later
     if file is not None:
+        settings = get_settings()
         filename = file.filename or ""
-        data = await read_upload(file, get_settings().max_upload_mb)
-        ext = check_file(filename, data)
+        data = await read_upload(file, settings.max_upload_mb)
+        ext = await run_in_threadpool(check_upload, filename, data, settings.max_document_pages)
         source_type = SourceType.IMAGE if ext in IMAGE_MIME_TYPES else SourceType.FILE
         source_name = filename
         load_source = partial(from_file, filename, data)

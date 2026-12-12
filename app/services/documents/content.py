@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 from app.core.exceptions import AppError
@@ -6,10 +7,21 @@ from app.services.documents.normalize import CHUNK_SEPARATOR, fit_to_budget
 
 # Hard cap on text sent to the AI, roughly 30-40k tokens
 MAX_TEXT_CHARS = 120_000
+# A dense page of text, used to measure files that have no real pages
+CHARS_PER_PAGE = 3_500
 
 
 class ExtractionError(AppError):
     status_code = 422
+
+
+def estimate_pages(text: str) -> int:
+    return math.ceil(len(text) / CHARS_PER_PAGE)
+
+
+def check_page_count(pages: int, max_pages: int) -> None:
+    if pages > max_pages:
+        raise ExtractionError(f"The document has more than {max_pages} pages")
 
 
 @dataclass

@@ -2,30 +2,52 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.schemas.generation import ExtractionInfo, SourceType
-from app.services.documents.content import MAX_TEXT_CHARS, ExtractionError, SourceContent
+from app.services.documents.content import (
+    ExtractionError,
+    SourceContent,
+    check_page_count,
+    estimate_pages,
+)
 from app.services.documents.normalize import clean_text, split_paragraphs
-from app.services.documents.pdf import extract_pdf_pages
+from app.services.documents.pdf import count_pdf_pages, extract_pdf_pages
 from app.services.documents.validation import DOCX, IMAGE_MIME_TYPES, PDF, check_file
 from app.services.documents.web import extract_web_page
 from app.services.documents.word import extract_docx_text
 
 
+def check_upload(filename: str, data: bytes, max_pages: int) -> str:
+    """check_file plus the page limit, so a too long document is refused before any
+    work is queued or stored for it."""
+    ext = check_file(filename, data)
+    check_page_count(count_pages(ext, data), max_pages)
+    return ext
+
+
+def count_pages(ext: str, data: bytes) -> int:
+    """Real pages of a PDF. Other documents have no fixed pages, so their text length
+    is turned into pages."""
+    if ext == PDF:
+        return count_pdf_pages(data)
+    if ext in IMAGE_MIME_TYPES:
+        return 1
+    text = extract_docx_text(data) if ext == DOCX else clean_text(data.decode("utf-8"))
+    return estimate_pages(text)
+
+
 def from_text(
     text: str, source_type: SourceType = SourceType.TEXT, method: str = "text"
 ) -> SourceContent:
+    """Keeps the whole text: generation trims it to its budget and chat searches all of it."""
     text = clean_text(text)
     if not text:
         raise ExtractionError("No readable text found")
 
-    content = SourceContent(
-        source_type, ExtractionInfo(method=method), chunks=split_paragraphs(text)
-    )
-    content.limit_to(MAX_TEXT_CHARS)
-    return content
+    return SourceContent(source_type, ExtractionInfo(method=method), chunks=split_paragraphs(text))
 
 
 async def from_file(filename: str, data: bytes) -> SourceContent:
     ext = check_file(filename, data)
+    max_pages = get_settings().max_document_pages
 
     if ext in IMAGE_MIME_TYPES:
         return SourceContent(
@@ -36,7 +58,6 @@ async def from_file(filename: str, data: bytes) -> SourceContent:
         )
 
     if ext == PDF:
-        max_pages = get_settings().max_pdf_pages
         page_count, pages = await run_in_threadpool(extract_pdf_pages, data, max_pages)
         if pages is None:
             # Scanned PDF, Gemini reads the page images itself
@@ -50,9 +71,11 @@ async def from_file(filename: str, data: bytes) -> SourceContent:
 
     if ext == DOCX:
         text = await run_in_threadpool(extract_docx_text, data)
-        return from_text(text, SourceType.FILE, method="docx")
-
-    return from_text(data.decode("utf-8"), SourceType.FILE, method="plain_text")
+        content = from_text(text, SourceType.FILE, method="docx")
+    else:
+        content = from_text(data.decode("utf-8"), SourceType.FILE, method="plain_text")
+    check_page_count(estimate_pages(content.text), max_pages)
+    return content
 
 
 async def from_link(url: str) -> SourceContent:
@@ -68,8 +91,6 @@ def _from_pages(pages: list[str]) -> SourceContent:
     if not marked:
         raise ExtractionError("No readable text found")
 
-    content = SourceContent(
+    return SourceContent(
         SourceType.FILE, ExtractionInfo(method="pdf_text", pages=len(pages)), chunks=marked
     )
-    content.limit_to(MAX_TEXT_CHARS)
-    return content
