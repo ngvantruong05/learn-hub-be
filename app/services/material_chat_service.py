@@ -13,7 +13,6 @@ from app.schemas.material_chat import (
     MaterialChatThread,
 )
 from app.services.ai.gemini import MaterialChatResponder
-from app.services.documents.extractors import from_file
 from app.services.documents.retrieval import select_relevant_chunks
 from app.services.material_service import MaterialService
 
@@ -57,8 +56,7 @@ class MaterialChatService:
                 "try again tomorrow"
             )
 
-        material, data = await self.material_service.read(material_id, viewer_id)
-        source = await from_file(material.filename, data)
+        material, source = await self.material_service.load_source(material_id, viewer_id)
 
         existing = await self.repository.list_visible(viewer_id, material_id, limit=50)
         history = [(doc["role"], doc["text"]) for doc in existing[-6:]]

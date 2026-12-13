@@ -1,6 +1,7 @@
 import asyncio
 import io
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -34,6 +35,9 @@ INVALID_RESPONSE_RETRIES = 1
 MAX_INLINE_BYTES = 20 * 1024 * 1024
 FILE_READY_CHECKS = 30
 FILE_READY_CHECK_SECONDS = 2
+# Gemini deletes uploaded files after 48 hours, a kept file is only reused well before that
+KEEP_FILE_SECONDS = 46 * 60 * 60
+MAX_KEPT_FILES = 100
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -71,6 +75,10 @@ class MaterialChatResponder(Protocol):
 
 
 class _GeminiRunner:
+    # Leave big files of stored materials on Gemini, so later calls about the same
+    # material skip uploading them again
+    keep_files = False
+
     def __init__(self, api_key: str, models: list[str], timeout_seconds: int, thinking_level: str):
         # The SDK retries 5 times with up to 60s backoff by default, which can stall a job
         # for minutes. Keep it short and let the fallback models take over instead.
@@ -82,6 +90,7 @@ class _GeminiRunner:
         self.models = models
         # Thinking tokens are billed as output; LOW removed them without hurting quality
         self.thinking = types.ThinkingConfig(thinking_level=thinking_level)
+        self._kept_files: dict[str, tuple[types.File, float]] = {}
 
     async def generate_structured(
         self,
@@ -131,11 +140,40 @@ class _GeminiRunner:
         elif len(source.data) <= MAX_INLINE_BYTES:
             yield types.Part.from_bytes(data=source.data, mime_type=source.mime_type)
         else:
-            file = await self._upload(source.data, source.mime_type)
+            key = source.cache_key if self.keep_files else None
+            file = self._kept_file(key) if key else None
+            uploaded = file is None
+            if uploaded:
+                file = await self._upload(source.data, source.mime_type)
             try:
                 yield types.Part.from_uri(file_uri=file.uri, mime_type=source.mime_type)
-            finally:
+            except BaseException:
+                # The kept file may be why the call failed, so it is not used again
+                if not uploaded:
+                    self._kept_files.pop(key, None)
                 await self._delete(file.name)
+                raise
+            if key is None:
+                await self._delete(file.name)
+            elif uploaded:
+                self._keep_file(key, file)
+
+    def _kept_file(self, key: str) -> types.File | None:
+        entry = self._kept_files.get(key)
+        if entry is None:
+            return None
+        file, uploaded_at = entry
+        if time.monotonic() - uploaded_at >= KEEP_FILE_SECONDS:
+            del self._kept_files[key]
+            return None
+        return file
+
+    def _keep_file(self, key: str, file: types.File) -> None:
+        self._kept_files.pop(key, None)
+        self._kept_files[key] = (file, time.monotonic())
+        if len(self._kept_files) > MAX_KEPT_FILES:
+            # Gemini deletes the forgotten file itself once it expires
+            del self._kept_files[next(iter(self._kept_files))]
 
     async def _upload(self, data: bytes, mime_type: str) -> types.File:
         try:
@@ -179,6 +217,9 @@ class GeminiQuizGenerator(_GeminiRunner):
 
 
 class GeminiMaterialChat(_GeminiRunner):
+    # Questions about a material usually come one after another
+    keep_files = True
+
     async def answer_question(
         self,
         source: SourceContent,

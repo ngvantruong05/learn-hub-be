@@ -112,5 +112,5 @@ async def _ready(source):
 
 
 async def _load_material(materials: MaterialService, material_id: str, viewer_id: str):
-    material, data = await materials.read(material_id, viewer_id)
-    return await from_file(material.filename, data)
+    _, source = await materials.load_source(material_id, viewer_id)
+    return source

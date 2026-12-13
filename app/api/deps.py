@@ -16,6 +16,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user import AuthUser
 from app.services.ai.gemini import get_material_chat_responder, get_quiz_generator
 from app.services.attempt_service import AttemptService
+from app.services.documents.cache import get_source_cache
 from app.services.generation_service import GenerationLimits, GenerationService
 from app.services.material_chat_service import MaterialChatLimits, MaterialChatService
 from app.services.material_service import MaterialLimits, MaterialService
@@ -97,6 +98,7 @@ def get_material_service(db: Database) -> MaterialService:
         MaterialRepository(db),
         get_file_storage(),
         limits,
+        get_source_cache(),
         MaterialChatRepository(db),
     )
 

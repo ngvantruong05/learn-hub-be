@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     # Materials are sent to the same AI as direct uploads, so they share its size limit
     max_material_mb: int = 50
     max_storage_mb_per_user: int = 500
+    # Materials read for chat or quizzes stay in memory up to this size, 0 turns it off
+    material_cache_mb: int = 100
 
     max_quizzes_per_user: int = 100
     # Gemini reads PDFs up to 50 MB, page count is the limit users actually see

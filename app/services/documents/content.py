@@ -33,6 +33,8 @@ class SourceContent:
     data: bytes | None = None
     mime_type: str | None = None
     title: str | None = None
+    # Set for stored materials, whose content never changes, so work done on it can be reused
+    cache_key: str | None = None
 
     @property
     def text(self) -> str | None:

@@ -14,7 +14,9 @@ from app.core.exceptions import ForbiddenError, NotFoundError
 from app.repositories.material_chat_repository import MaterialChatRepository
 from app.repositories.material_repository import MaterialFilter, MaterialRepository
 from app.schemas.material import DownloadLink, Material, MaterialPage, MaterialSort, MaterialUpdate
-from app.services.documents.extractors import check_upload
+from app.services.documents.cache import SourceCache
+from app.services.documents.content import SourceContent
+from app.services.documents.extractors import check_upload, from_file
 from app.services.storage.s3_storage import FileStorage
 
 logger = logging.getLogger(__name__)
@@ -38,11 +40,13 @@ class MaterialService:
         repository: MaterialRepository,
         storage: FileStorage,
         limits: MaterialLimits,
+        sources: SourceCache,
         chat_repository: MaterialChatRepository | None = None,
     ):
         self.repository = repository
         self.storage = storage
         self.limits = limits
+        self.sources = sources
         self.chat_repository = chat_repository
 
     async def upload(
@@ -122,6 +126,7 @@ class MaterialService:
         # Storage first: if it fails the record stays, so the file is never orphaned
         await self.storage.delete(doc["storage_key"])
         await self.repository.delete(material_id)
+        self.sources.discard(doc["storage_key"])
         if self.chat_repository is not None:
             await self.chat_repository.hide_by_material(material_id)
 
@@ -133,10 +138,19 @@ class MaterialService:
             expires_at=datetime.fromtimestamp(expires_at, UTC),
         )
 
-    async def read(self, material_id: str, viewer_id: str) -> tuple[Material, bytes]:
+    async def load_source(self, material_id: str, viewer_id: str) -> tuple[Material, SourceContent]:
+        """The material and its extracted content. The file is only downloaded and
+        extracted when it was not read recently."""
         doc = await self._get_visible(material_id, viewer_id)
-        data = await self.storage.download(doc["storage_key"])
-        return Material.model_validate(doc), data
+        material = Material.model_validate(doc)
+        key = doc["storage_key"]
+        source = self.sources.get(key)
+        if source is None:
+            data = await self.storage.download(key)
+            source = await from_file(material.filename, data)
+            source.cache_key = key
+            self.sources.put(key, source)
+        return material, source
 
     async def storage_used(self, owner_id: str) -> int:
         return await self.repository.total_size(owner_id)
