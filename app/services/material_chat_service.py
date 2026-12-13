@@ -12,6 +12,7 @@ from app.schemas.material_chat import (
     MaterialChatMessage,
     MaterialChatThread,
 )
+from app.services.ai.formulas import repair_formulas
 from app.services.ai.gemini import MaterialChatResponder
 from app.services.documents.retrieval import select_relevant_chunks
 from app.services.material_service import MaterialService
@@ -98,13 +99,13 @@ class MaterialChatService:
             "created_at": now,
         }
         answer_text = (
-            result.reply.answer.strip()
+            repair_formulas(result.reply.answer.strip())
             or "Mình chưa tìm thấy thông tin phù hợp trong tài liệu."
         )
         highlights = [
             ChatHighlightPoint(
-                title=h.title.strip()[:120],
-                description=h.description.strip()[:500],
+                title=repair_formulas(h.title.strip())[:120],
+                description=repair_formulas(h.description.strip())[:500],
             )
             for h in result.reply.highlights
             if h.title.strip() and h.description.strip()

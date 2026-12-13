@@ -3,6 +3,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.core.exceptions import AppError
 from app.schemas.generation import GeneratedQuestion, GeneratedQuiz, GenerationOptions
 from app.schemas.quiz import Question, QuestionType, QuizCreate
+from app.services.ai.formulas import repair_formulas, unwrap_formula
 
 question_adapter = TypeAdapter(Question)
 
@@ -39,22 +40,23 @@ def to_quiz(generated: GeneratedQuiz, options: GenerationOptions) -> QuizCreate:
 def to_question(item: GeneratedQuestion) -> Question | None:
     data = {
         "type": item.type,
-        "question": item.question,
-        "explanation": item.explanation or None,
+        "question": repair_formulas(item.question),
+        "explanation": repair_formulas(item.explanation) or None,
         "source_excerpt": (item.source_excerpt or "")[:500] or None,
         "source_page": item.source_page if item.source_page and item.source_page > 0 else None,
     }
-    answers = _clean_list(item.answers)
 
     match item.type:
         case QuestionType.MULTIPLE_CHOICE:
-            data.update(options=_clean_list(item.options), answer=item.correct_option)
+            options = [repair_formulas(o) for o in _clean_list(item.options)]
+            data.update(options=options, answer=item.correct_option)
         case QuestionType.TRUE_FALSE:
             data["answer"] = item.is_true
         case QuestionType.FILL_BLANK:
-            data["accepted_answers"] = answers[:10]
+            answers = [unwrap_formula(a) for a in item.answers or []]
+            data["accepted_answers"] = _clean_list(answers)[:10]
         case QuestionType.SHORT_ANSWER:
-            data["sample_answers"] = answers[:5]
+            data["sample_answers"] = [repair_formulas(a) for a in _clean_list(item.answers)][:5]
 
     try:
         return question_adapter.validate_python(data)

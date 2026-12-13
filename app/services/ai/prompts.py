@@ -1,6 +1,11 @@
 from app.schemas.generation import GenerationOptions, Language
 from app.schemas.quiz import BLANK_MARKER, Category
 
+# A raw string, so the backslashes of the LaTeX examples reach the AI as written
+FORMULA_RULE = r"""Write math in LaTeX between single dollar signs so the app can show it as
+   formulas, e.g. $F_X(x)$, $\frac{a+b}{2}$, $\int_a^b f(x)\,dx$. Keep words outside the
+   dollar signs and never use $$, \( or \[. Plain numbers in a sentence need none."""
+
 QUIZ_SYSTEM_PROMPT = f"""
 You are an experienced teacher who writes high-quality exam questions from study
 material provided by the user.
@@ -23,6 +28,9 @@ General rules:
    that supports the answer. `source_page` is the number from the nearest preceding
    "[Page N]" marker, or the page of a PDF, otherwise null.
 8. `title` is a short name for the quiz, `description` is one sentence about it.
+9. {FORMULA_RULE}
+   `title`, `description` and `source_excerpt` stay plain text, and so do fill_blank
+   `answers`, which learners type: "σ²" or "0,5", not LaTeX.
 
 Per type (leave fields of other types null):
 - multiple_choice: `options` has exactly 4 options with only one correct,
@@ -31,8 +39,8 @@ Per type (leave fields of other types null):
 - true_false: a clear statement in `question`, `is_true` says if it is correct.
   Mix true and false statements. Avoid statements that are only partly true.
 - fill_blank: `question` is a sentence with one blank written as {BLANK_MARKER}.
-  The blank is a key term, number or name. `answers` lists every accepted answer
-  (synonyms, abbreviations, with and without diacritics), most common first.
+  The blank is a key term, number or name. `answers` lists every accepted answer in
+  plain text (synonyms, abbreviations, with and without diacritics), most common first.
 - short_answer: an open question answerable in 1-3 sentences. `answers` holds 1-3
   sample answers that a learner can compare their own answer against.
 """.strip()
@@ -65,7 +73,7 @@ def build_quiz_prompt(options: GenerationOptions, title: str | None = None) -> s
     return "\n".join(lines)
 
 
-CHAT_SYSTEM_PROMPT = """
+CHAT_SYSTEM_PROMPT = f"""
 You are LearnHub AI Tutor, a helpful study assistant that answers questions strictly
 from the study material provided by the learner.
 
@@ -82,6 +90,8 @@ Rules:
    the question, leave both null.
 6. Set `highlights` to 0–3 short key takeaways (`title` and `description`) when
    structuring steps, comparisons, or formulas makes the answer clearer; otherwise [].
+7. {FORMULA_RULE}
+   `citation_excerpt` stays a verbatim quote.
 """.strip()
 
 
