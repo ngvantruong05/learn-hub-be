@@ -10,6 +10,7 @@ from app.schemas.quiz import (
     Quiz,
     QuizCreate,
     QuizPage,
+    QuizPreview,
     QuizScope,
     QuizSort,
     QuizUpdate,
@@ -45,9 +46,9 @@ async def create_quiz(payload: QuizCreate, current_user: CurrentUser, service: Q
     return await service.create(current_user.uid, payload)
 
 
-@router.get("/{quiz_id}", response_model=Quiz)
+@router.get("/{quiz_id}", response_model=Quiz | QuizPreview)
 async def get_quiz(quiz_id: str, current_user: CurrentUser, service: QuizServiceDep):
-    return await service.get(quiz_id, current_user.uid)
+    return await service.view(quiz_id, current_user.uid)
 
 
 @router.patch("/{quiz_id}", response_model=Quiz)

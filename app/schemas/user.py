@@ -46,7 +46,7 @@ class User(BaseModel):
 class UserUpdate(BaseModel):
     username: str | None = Field(default=None, pattern=USERNAME_PATTERN)
     display_name: str | None = Field(default=None, min_length=1, max_length=50)
-    photo_url: str | None = None
+    photo_url: str | None = Field(default=None, max_length=2048, pattern=r"^https://\S+$")
     gender: Gender | None = None
     birthday: date | None = None
     preferences: UserPreferences | None = None

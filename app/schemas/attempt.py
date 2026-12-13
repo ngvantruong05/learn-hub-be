@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -31,7 +31,7 @@ class AttemptCreate(BaseModel):
 
 class AnswerSubmit(BaseModel):
     # Option index, true/false or text depending on the question type
-    value: bool | int | str
+    value: bool | int | Annotated[str, Field(max_length=2000)]
 
 
 class SelfCheck(BaseModel):

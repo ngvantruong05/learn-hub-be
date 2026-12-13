@@ -70,7 +70,9 @@ class QuestionBase(BaseModel):
 
 class MultipleChoiceQuestion(QuestionBase):
     type: Literal[QuestionType.MULTIPLE_CHOICE] = QuestionType.MULTIPLE_CHOICE
-    options: list[str] = Field(min_length=2, max_length=6)
+    options: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        min_length=2, max_length=6
+    )
     answer: int = Field(ge=0)
 
     @model_validator(mode="after")
@@ -87,7 +89,9 @@ class TrueFalseQuestion(QuestionBase):
 
 class FillBlankQuestion(QuestionBase):
     type: Literal[QuestionType.FILL_BLANK] = QuestionType.FILL_BLANK
-    accepted_answers: list[str] = Field(min_length=1, max_length=10)
+    accepted_answers: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        min_length=1, max_length=10
+    )
 
     @model_validator(mode="after")
     def check_blank(self) -> Self:
@@ -100,7 +104,9 @@ class ShortAnswerQuestion(QuestionBase):
     """Not graded automatically, learners compare their answer with the samples."""
 
     type: Literal[QuestionType.SHORT_ANSWER] = QuestionType.SHORT_ANSWER
-    sample_answers: list[str] = Field(min_length=1, max_length=5)
+    sample_answers: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(
+        min_length=1, max_length=5
+    )
 
 
 Question = Annotated[
@@ -140,6 +146,19 @@ class QuizSummary(QuizBase):
 
 class Quiz(QuizSummary):
     questions: list[Question]
+
+
+class QuestionPreview(BaseModel):
+    type: QuestionType
+    question: str
+    options: list[str] | None = None
+    source_page: int | None = None
+
+
+class QuizPreview(QuizSummary):
+    """A quiz as other users see it, without the answers."""
+
+    questions: list[QuestionPreview]
 
 
 class QuizPage(BaseModel):

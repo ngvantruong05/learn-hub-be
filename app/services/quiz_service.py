@@ -3,7 +3,15 @@ from typing import Any
 
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.repositories.quiz_repository import QuizFilter, QuizRepository
-from app.schemas.quiz import Quiz, QuizCreate, QuizPage, QuizSort, QuizSummary, QuizUpdate
+from app.schemas.quiz import (
+    Quiz,
+    QuizCreate,
+    QuizPage,
+    QuizPreview,
+    QuizSort,
+    QuizSummary,
+    QuizUpdate,
+)
 
 
 class QuizService:
@@ -35,6 +43,12 @@ class QuizService:
 
     async def get(self, quiz_id: str, viewer_id: str) -> Quiz:
         doc = await self._get_visible(quiz_id, viewer_id)
+        return Quiz.model_validate(doc)
+
+    async def view(self, quiz_id: str, viewer_id: str) -> Quiz | QuizPreview:
+        doc = await self._get_visible(quiz_id, viewer_id)
+        if doc["owner_id"] != viewer_id:
+            return QuizPreview.model_validate(doc)
         return Quiz.model_validate(doc)
 
     async def count(self, owner_id: str) -> int:

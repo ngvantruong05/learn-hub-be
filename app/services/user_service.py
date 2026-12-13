@@ -17,18 +17,24 @@ class UserService:
             return User.model_validate(doc)
 
         now = datetime.now(UTC)
-        doc = await self.repository.insert(
-            {
-                "_id": auth_user.uid,
-                "email": auth_user.email,
-                "display_name": auth_user.name,
-                "photo_url": auth_user.picture,
-                "role": "user",
-                "preferences": UserPreferences().model_dump(),
-                "created_at": now,
-                "updated_at": now,
-            }
-        )
+        try:
+            doc = await self.repository.insert(
+                {
+                    "_id": auth_user.uid,
+                    "email": auth_user.email,
+                    "display_name": auth_user.name,
+                    "photo_url": auth_user.picture,
+                    "role": "user",
+                    "preferences": UserPreferences().model_dump(),
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+        except DuplicateKeyError:
+            # The first requests of a new account can race, only one of them creates it
+            doc = await self.repository.get_by_uid(auth_user.uid)
+            if doc is None:
+                raise
         return User.model_validate(doc)
 
     async def update_profile(self, uid: str, payload: UserUpdate) -> User:
