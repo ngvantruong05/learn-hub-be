@@ -6,6 +6,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.collation import Collation
 
 from app.schemas.quiz import Category, Difficulty, QuizScope, QuizSort
 
@@ -15,6 +16,10 @@ SORT_FIELDS = {
     QuizSort.TITLE_ASC: [("title", ASCENDING)],
     QuizSort.TITLE_DESC: [("title", DESCENDING)],
 }
+NAME_SORTS = {QuizSort.TITLE_ASC, QuizSort.TITLE_DESC}
+
+# Vietnamese alphabetical order, numbers by value so "Bài 2" comes before "Bài 10"
+NAME_ORDER = Collation(locale="vi", numericOrdering=True)
 
 # Questions are only returned when a single quiz is opened
 SUMMARY_PROJECTION = {"questions": 0}
@@ -75,8 +80,9 @@ class QuizRepository:
         self, f: QuizFilter, sort: QuizSort, skip: int, limit: int
     ) -> tuple[list[dict[str, Any]], int]:
         query = build_query(f)
+        collation = NAME_ORDER if sort in NAME_SORTS else None
         cursor = (
-            self.collection.find(query, SUMMARY_PROJECTION)
+            self.collection.find(query, SUMMARY_PROJECTION, collation=collation)
             .sort(SORT_FIELDS[sort])
             .skip(skip)
             .limit(limit)

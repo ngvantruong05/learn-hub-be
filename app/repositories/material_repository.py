@@ -5,7 +5,7 @@ from typing import Any
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
-from app.repositories.quiz_repository import serialize, to_object_id
+from app.repositories.quiz_repository import NAME_ORDER, serialize, to_object_id
 from app.schemas.material import MaterialScope, MaterialSort
 
 SORT_FIELDS = {
@@ -16,6 +16,7 @@ SORT_FIELDS = {
     MaterialSort.SIZE_ASC: [("size", ASCENDING)],
     MaterialSort.SIZE_DESC: [("size", DESCENDING)],
 }
+NAME_SORTS = {MaterialSort.NAME_ASC, MaterialSort.NAME_DESC}
 
 
 @dataclass
@@ -60,7 +61,13 @@ class MaterialRepository:
         self, f: MaterialFilter, sort: MaterialSort, skip: int, limit: int
     ) -> tuple[list[dict[str, Any]], int]:
         query = build_query(f)
-        cursor = self.collection.find(query).sort(SORT_FIELDS[sort]).skip(skip).limit(limit)
+        collation = NAME_ORDER if sort in NAME_SORTS else None
+        cursor = (
+            self.collection.find(query, collation=collation)
+            .sort(SORT_FIELDS[sort])
+            .skip(skip)
+            .limit(limit)
+        )
         items = [serialize(doc) async for doc in cursor]
         return items, await self.collection.count_documents(query)
 

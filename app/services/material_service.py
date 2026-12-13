@@ -132,9 +132,10 @@ class MaterialService:
 
     async def download_link(self, material_id: str, viewer_id: str) -> DownloadLink:
         doc = await self._get_visible(material_id, viewer_id)
+        filename = Material.model_validate(doc).filename
         expires_at = int(time.time()) + self.limits.download_link_seconds
         return DownloadLink(
-            url=self.storage.signed_url(doc["storage_key"], expires_at),
+            url=self.storage.signed_url(doc["storage_key"], expires_at, filename),
             expires_at=datetime.fromtimestamp(expires_at, UTC),
         )
 

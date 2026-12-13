@@ -2,6 +2,7 @@ import logging
 import time
 from functools import lru_cache
 from typing import Protocol
+from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
@@ -21,7 +22,7 @@ class FileStorage(Protocol):
 
     async def delete(self, key: str) -> None: ...
 
-    def signed_url(self, key: str, expires_at: int) -> str: ...
+    def signed_url(self, key: str, expires_at: int, filename: str) -> str: ...
 
     async def download(self, key: str) -> bytes: ...
 
@@ -69,10 +70,12 @@ class S3Storage:
             logger.warning("Storage delete failed for %s: %s", key, e)
             raise ServiceUnavailableError("Chưa xóa được tệp, vui lòng thử lại sau.") from e
 
-    def signed_url(self, key: str, expires_at: int) -> str:
+    def signed_url(self, key: str, expires_at: int, filename: str) -> str:
+        # Saved under the material's name instead of the random storage key
+        disposition = f"attachment; filename*=UTF-8''{quote(filename, safe='')}"
         return self.client.generate_presigned_url(
             "get_object",
-            Params={"Bucket": self.bucket, "Key": key},
+            Params={"Bucket": self.bucket, "Key": key, "ResponseContentDisposition": disposition},
             ExpiresIn=max(1, expires_at - int(time.time())),
         )
 
