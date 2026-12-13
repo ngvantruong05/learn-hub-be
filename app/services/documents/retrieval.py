@@ -20,9 +20,7 @@ def tokenize(text: str) -> list[str]:
     return [tok for tok in TOKEN_PATTERN.findall(fold_text(text)) if len(tok) >= 2]
 
 
-def select_relevant_chunks(
-    chunks: list[str], query: str, budget: int
-) -> tuple[list[str], bool]:
+def select_relevant_chunks(chunks: list[str], query: str, budget: int) -> tuple[list[str], bool]:
     """Selects the highest-relevance chunks for `query` within `budget` characters.
 
     Preserves the original document order of chosen chunks.
@@ -105,9 +103,7 @@ def _greedy_prefix(chunks: list[str], budget: int, sep: int) -> list[int]:
     return chosen or [0]
 
 
-def _materialize(
-    chunks: list[str], indices: list[int], budget: int, sep: int
-) -> list[str]:
+def _materialize(chunks: list[str], indices: list[int], budget: int, sep: int) -> list[str]:
     result: list[str] = []
     used = 0
     for idx in indices:

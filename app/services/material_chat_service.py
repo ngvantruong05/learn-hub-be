@@ -47,9 +47,7 @@ class MaterialChatService:
             messages=[MaterialChatMessage.model_validate(doc) for doc in docs],
         )
 
-    async def ask(
-        self, material_id: str, viewer_id: str, question: str
-    ) -> MaterialChatExchange:
+    async def ask(self, material_id: str, viewer_id: str, question: str) -> MaterialChatExchange:
         since = datetime.now(UTC) - DAY
         if await self.repository.count_billable_since(viewer_id, since) >= self.limits.max_per_day:
             raise TooManyRequestsError(
@@ -70,9 +68,7 @@ class MaterialChatService:
             source.chunks = selected
             source.extraction.truncated = source.extraction.truncated or truncated
 
-        result = await self.responder.answer_question(
-            source, material.filename, question, history
-        )
+        result = await self.responder.answer_question(source, material.filename, question, history)
 
         excerpt = (result.reply.citation_excerpt or "").strip()
         citation = (
