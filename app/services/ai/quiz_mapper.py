@@ -24,7 +24,7 @@ def to_quiz(generated: GeneratedQuiz, options: GenerationOptions) -> QuizCreate:
             questions.append(question)
 
     if not questions:
-        raise AppError("The AI could not create questions from this material")
+        raise AppError("AI không tạo được câu hỏi nào từ tài liệu này.")
 
     return QuizCreate(
         title=(generated.title.strip() or "Untitled quiz")[:200],

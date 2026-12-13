@@ -14,7 +14,10 @@ class QuizService:
     async def ensure_quota(self, owner_id: str, reserved: int = 0) -> None:
         count = await self.repository.count_by_owner(owner_id)
         if count + reserved >= self.max_quizzes_per_user:
-            raise ForbiddenError(f"Quiz limit reached ({self.max_quizzes_per_user})")
+            raise ForbiddenError(
+                f"Bạn đã đạt giới hạn {self.max_quizzes_per_user} bộ đề, "
+                "hãy xóa bớt trước khi tạo thêm."
+            )
 
     async def create(self, owner_id: str, payload: QuizCreate) -> Quiz:
         await self.ensure_quota(owner_id)
@@ -61,7 +64,7 @@ class QuizService:
 
         doc = await self.repository.update(quiz_id, data)
         if doc is None:
-            raise NotFoundError("Quiz not found")
+            raise NotFoundError("Không tìm thấy bộ đề.")
         return Quiz.model_validate(doc)
 
     async def delete(self, quiz_id: str, owner_id: str) -> None:
@@ -72,11 +75,11 @@ class QuizService:
         doc = await self.repository.get(quiz_id)
         # Private quizzes of other users are reported as missing
         if doc is None or (doc["owner_id"] != viewer_id and not doc["is_public"]):
-            raise NotFoundError("Quiz not found")
+            raise NotFoundError("Không tìm thấy bộ đề.")
         return doc
 
     async def _get_owned(self, quiz_id: str, owner_id: str) -> dict[str, Any]:
         doc = await self._get_visible(quiz_id, owner_id)
         if doc["owner_id"] != owner_id:
-            raise ForbiddenError("You can only modify your own quizzes")
+            raise ForbiddenError("Bạn chỉ được thay đổi bộ đề của mình.")
         return doc

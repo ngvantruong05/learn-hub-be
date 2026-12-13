@@ -11,7 +11,7 @@ def extract_docx_text(data: bytes) -> str:
     try:
         document = Document(io.BytesIO(data))
     except Exception as e:
-        raise ExtractionError("Cannot read the .docx file") from e
+        raise ExtractionError("Không đọc được tệp .docx.") from e
 
     # Walk the body in order so tables stay next to the paragraphs around them
     lines = []

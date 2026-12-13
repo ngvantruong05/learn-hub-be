@@ -63,7 +63,7 @@ class MaterialService:
 
         used = await self.repository.total_size(owner_id)
         if used + len(data) > self.limits.max_storage_bytes:
-            raise ForbiddenError("Your storage is full, delete some materials first")
+            raise ForbiddenError("Dung lượng lưu trữ của bạn đã đầy, hãy xóa bớt tài liệu trước.")
 
         # Random key: the client file name never reaches the storage path
         storage_key = f"materials/{uuid.uuid4().hex}{extension}"
@@ -118,7 +118,7 @@ class MaterialService:
         data["updated_at"] = datetime.now(UTC)
         doc = await self.repository.update(material_id, data)
         if doc is None:
-            raise NotFoundError("Material not found")
+            raise NotFoundError("Không tìm thấy tài liệu.")
         return Material.model_validate(doc)
 
     async def delete(self, material_id: str, owner_id: str) -> None:
@@ -159,11 +159,11 @@ class MaterialService:
         doc = await self.repository.get(material_id)
         # Private materials of other users are reported as missing
         if doc is None or (doc["owner_id"] != viewer_id and not doc["is_public"]):
-            raise NotFoundError("Material not found")
+            raise NotFoundError("Không tìm thấy tài liệu.")
         return doc
 
     async def _get_owned(self, material_id: str, owner_id: str) -> dict[str, Any]:
         doc = await self._get_visible(material_id, owner_id)
         if doc["owner_id"] != owner_id:
-            raise ForbiddenError("You can only modify your own materials")
+            raise ForbiddenError("Bạn chỉ được thay đổi tài liệu của mình.")
         return doc

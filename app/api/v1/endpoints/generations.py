@@ -53,7 +53,7 @@ async def create_generation(
 
     provided = [s for s in (file, text, url, material_id) if s]
     if len(provided) != 1:
-        raise AppError("Provide exactly one of: file, text, url, material_id")
+        raise AppError("Hãy chọn đúng một nguồn: tệp, văn bản, liên kết hoặc tài liệu đã lưu.")
 
     # Cheap checks run now so the user gets an immediate error, extraction runs later
     if file is not None:

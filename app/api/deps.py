@@ -35,7 +35,7 @@ async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> AuthUser:
     if credentials is None:
-        raise UnauthorizedError("Missing bearer token")
+        raise UnauthorizedError("Bạn cần đăng nhập để tiếp tục.")
     return await verify_token(credentials.credentials)
 
 

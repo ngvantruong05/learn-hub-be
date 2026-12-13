@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Protocol, TypeVar
 
+import httpx
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
@@ -118,9 +119,12 @@ class _GeminiRunner:
                 except errors.APIError as e:
                     logger.warning("Gemini model %s failed: %s %s", model, e.code, e.status)
                     if e.code not in RETRYABLE_STATUS_CODES:
-                        raise AIError("The AI could not process this material") from e
+                        raise AIError("AI không xử lý được tài liệu này.") from e
                     quota_hit = quota_hit or e.code == 429
                     break
+                except httpx.TransportError as e:
+                    logger.warning("Gemini model %s unreachable: %r", model, e)
+                    raise _network_error(e) from e
 
                 if isinstance(response.parsed, response_schema):
                     return response.parsed, _usage(model, response)
@@ -128,10 +132,10 @@ class _GeminiRunner:
                 invalid_response = True
 
         if invalid_response:
-            raise AIError("The AI returned an invalid response, please try again")
+            raise AIError("AI trả về kết quả không hợp lệ, vui lòng thử lại.")
         if quota_hit:
-            raise AIError("The free AI quota is used up for now, please try again later")
-        raise AIError("The AI service is busy, please try again later")
+            raise AIError("Lượt dùng AI miễn phí tạm thời đã hết, vui lòng thử lại sau.")
+        raise AIError("Dịch vụ AI đang bận, vui lòng thử lại sau.")
 
     @asynccontextmanager
     async def source_part(self, source: SourceContent) -> AsyncIterator[types.Part]:
@@ -187,19 +191,22 @@ class _GeminiRunner:
                 file = await self.client.aio.files.get(name=file.name)
         except errors.APIError as e:
             logger.warning("Gemini file upload failed: %s %s", e.code, e.status)
-            raise AIError("The AI could not read this file, please try again later") from e
+            raise AIError("AI chưa đọc được tệp này, vui lòng thử lại sau.") from e
+        except httpx.TransportError as e:
+            logger.warning("Gemini file upload failed: %r", e)
+            raise _network_error(e) from e
 
         if file.state in (types.FileState.PROCESSING, types.FileState.FAILED):
             await self._delete(file.name)
-            raise AIError("The AI could not read this file")
+            raise AIError("AI không đọc được tệp này.")
         return file
 
     async def _delete(self, name: str) -> None:
         try:
             await self.client.aio.files.delete(name=name)
-        except errors.APIError as e:
+        except (errors.APIError, httpx.TransportError) as e:
             # Not fatal, uploaded files expire after 48 hours anyway
-            logger.warning("Gemini file %s was not deleted: %s", name, e.code)
+            logger.warning("Gemini file %s was not deleted: %r", name, e)
 
 
 class GeminiQuizGenerator(_GeminiRunner):
@@ -235,6 +242,14 @@ class GeminiMaterialChat(_GeminiRunner):
                 temperature=0.3,
             )
         return ChatGenerationResult(parsed, usage)
+
+
+def _network_error(e: httpx.TransportError) -> AIError:
+    # The SDK only turns error responses into APIError, failed connections and timeouts
+    # come straight from httpx
+    if isinstance(e, httpx.ReadTimeout):
+        return AIError("AI phản hồi quá lâu, vui lòng thử lại sau.")
+    return AIError("Không kết nối được tới AI, vui lòng thử lại sau.")
 
 
 def _usage(model: str, response: types.GenerateContentResponse) -> TokenUsage:

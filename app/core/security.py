@@ -35,11 +35,13 @@ async def verify_token(token: str) -> AuthUser:
     try:
         decoded = await run_in_threadpool(auth.verify_id_token, token)
     except auth.ExpiredIdTokenError as e:
-        raise UnauthorizedError("Token has expired") from e
+        raise UnauthorizedError("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.") from e
     except auth.CertificateFetchError as e:
-        raise ServiceUnavailableError("Cannot verify token right now") from e
+        raise ServiceUnavailableError(
+            "Chưa xác minh được phiên đăng nhập, vui lòng thử lại sau."
+        ) from e
     except (auth.InvalidIdTokenError, ValueError) as e:
-        raise UnauthorizedError("Invalid token") from e
+        raise UnauthorizedError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại.") from e
 
     return AuthUser(
         uid=decoded["uid"],

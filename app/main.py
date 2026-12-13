@@ -26,7 +26,9 @@ async def lifespan(app: FastAPI):
     await create_indexes(app.state.db)
 
     # Background jobs live in this process, so anything unfinished was lost on restart
-    failed = await GenerationRepository(app.state.db).fail_unfinished("Server restarted")
+    failed = await GenerationRepository(app.state.db).fail_unfinished(
+        "Máy chủ khởi động lại khi đang tạo đề, vui lòng thử lại."
+    )
     if failed:
         logger.info("Marked %d unfinished quiz generations as failed", failed)
     app.state.generation_semaphore = asyncio.Semaphore(settings.max_concurrent_generations)

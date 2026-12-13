@@ -97,7 +97,7 @@ class AttemptService:
     ) -> AttemptQuestion:
         doc = await self._load(attempt_id, owner_id)
         if doc["status"] != AttemptStatus.IN_PROGRESS:
-            raise ConflictError("This attempt has already ended")
+            raise ConflictError("Lượt làm bài này đã kết thúc.")
 
         question = _question_at(doc, index)
         is_practice = doc["mode"] == AttemptMode.PRACTICE
@@ -113,7 +113,7 @@ class AttemptService:
             attempt_id, owner_id, index, response, only_if_unanswered=is_practice
         )
         if updated is None:
-            raise ConflictError("This question has already been answered")
+            raise ConflictError("Câu hỏi này đã được trả lời.")
         return to_question(updated, index)
 
     async def self_check(
@@ -122,11 +122,11 @@ class AttemptService:
         doc = await self._load(attempt_id, owner_id)
         question = _question_at(doc, index)
         if question["type"] != QuestionType.SHORT_ANSWER:
-            raise ValidationAppError("Only short answers can be self-checked")
+            raise ValidationAppError("Chỉ câu tự luận ngắn mới tự đánh giá được.")
         if not _is_revealed(doc, index):
-            raise ConflictError("Sample answers are not available yet")
+            raise ConflictError("Đáp án mẫu chưa được mở.")
         if doc["responses"][index] is None:
-            raise ConflictError("Answer the question first")
+            raise ConflictError("Hãy trả lời câu hỏi trước.")
 
         updated = await self.repository.save_self_check(attempt_id, owner_id, index, correct)
         return to_question(updated, index)
@@ -139,7 +139,7 @@ class AttemptService:
 
     async def delete(self, attempt_id: str, owner_id: str) -> None:
         if not await self.repository.delete(attempt_id, owner_id):
-            raise NotFoundError("Attempt not found")
+            raise NotFoundError("Không tìm thấy lượt làm bài.")
 
     async def stats(self, owner_id: str) -> AttemptStats:
         await self._finish_overdue(owner_id)
@@ -153,13 +153,13 @@ class AttemptService:
         if doc is None:
             return None
         if doc["mode"] != payload.mode:
-            raise ConflictError("Finish or delete your unfinished attempt on this quiz first")
+            raise ConflictError("Hãy hoàn thành hoặc xóa bài làm dở của bộ đề này trước.")
         return to_attempt(doc)
 
     async def _load(self, attempt_id: str, owner_id: str) -> dict[str, Any]:
         doc = await self.repository.get(attempt_id, owner_id)
         if doc is None:
-            raise NotFoundError("Attempt not found")
+            raise NotFoundError("Không tìm thấy lượt làm bài.")
         if doc["status"] == AttemptStatus.IN_PROGRESS and _is_overdue(doc):
             return await self._finish(doc, owner_id)
         return doc
@@ -182,7 +182,7 @@ def _is_overdue(doc: dict[str, Any]) -> bool:
 
 def _question_at(doc: dict[str, Any], index: int) -> dict[str, Any]:
     if not 0 <= index < len(doc["questions"]):
-        raise NotFoundError("Question not found")
+        raise NotFoundError("Không tìm thấy câu hỏi.")
     return doc["questions"][index]
 
 

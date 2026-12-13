@@ -21,7 +21,7 @@ def estimate_pages(text: str) -> int:
 
 def check_page_count(pages: int, max_pages: int) -> None:
     if pages > max_pages:
-        raise ExtractionError(f"The document has more than {max_pages} pages")
+        raise ExtractionError(f"Tài liệu vượt quá giới hạn {max_pages} trang.")
 
 
 @dataclass

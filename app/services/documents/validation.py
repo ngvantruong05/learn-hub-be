@@ -29,11 +29,11 @@ def check_file(filename: str, data: bytes) -> str:
     """Returns the extension after checking the content really matches it."""
     ext = extension_of(filename)
     if ext not in SUPPORTED_EXTENSIONS:
-        raise ExtractionError(f"Unsupported file type: {ext or 'unknown'}")
+        raise ExtractionError(f"Chưa hỗ trợ loại tệp {ext or 'này'}.")
     if not data:
-        raise ExtractionError("File is empty")
+        raise ExtractionError("Tệp rỗng, vui lòng chọn tệp khác.")
     if not _matches_signature(ext, data):
-        raise ExtractionError("File content does not match its extension")
+        raise ExtractionError("Nội dung tệp không khớp với đuôi tệp.")
     if ext == DOCX:
         _check_docx_archive(data)
     return ext
@@ -67,11 +67,11 @@ def _check_docx_archive(data: bytes) -> None:
             entries = archive.infolist()
             names = {e.filename for e in entries}
     except zipfile.BadZipFile as e:
-        raise ExtractionError("Cannot read the .docx file") from e
+        raise ExtractionError("Không đọc được tệp .docx.") from e
 
     if "word/document.xml" not in names:
-        raise ExtractionError("Cannot read the .docx file")
+        raise ExtractionError("Không đọc được tệp .docx.")
     # Guards against zip bombs before python-docx unpacks anything
     max_size = max(MAX_DOCX_UNCOMPRESSED, len(data) * MAX_DOCX_EXPANSION)
     if len(entries) > MAX_DOCX_ENTRIES or sum(e.file_size for e in entries) > max_size:
-        raise ExtractionError("The .docx file is too large once uncompressed")
+        raise ExtractionError("Tệp .docx quá lớn khi giải nén.")

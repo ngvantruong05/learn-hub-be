@@ -60,14 +60,14 @@ class S3Storage:
             )
         except STORAGE_ERRORS as e:
             logger.warning("Storage upload failed: %s", e)
-            raise ServiceUnavailableError("Cannot store the file right now") from e
+            raise ServiceUnavailableError("Chưa lưu được tệp, vui lòng thử lại sau.") from e
 
     async def delete(self, key: str) -> None:
         try:
             await run_in_threadpool(self._delete_all_versions, key)
         except STORAGE_ERRORS as e:
             logger.warning("Storage delete failed for %s: %s", key, e)
-            raise ServiceUnavailableError("Cannot delete the file right now") from e
+            raise ServiceUnavailableError("Chưa xóa được tệp, vui lòng thử lại sau.") from e
 
     def signed_url(self, key: str, expires_at: int) -> str:
         return self.client.generate_presigned_url(
@@ -81,7 +81,7 @@ class S3Storage:
             return await run_in_threadpool(self._read, key)
         except STORAGE_ERRORS as e:
             logger.warning("Storage download failed for %s: %s", key, e)
-            raise ServiceUnavailableError("Cannot read the file right now") from e
+            raise ServiceUnavailableError("Chưa đọc được tệp, vui lòng thử lại sau.") from e
 
     def _read(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()

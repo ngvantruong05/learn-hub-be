@@ -21,7 +21,7 @@ USER_AGENT = "LearnHub/1.0 (+https://github.com/ngvantruong05/learn-hub-be)"
 def check_url(url: str) -> None:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ExtractionError("Only http and https links are supported")
+        raise ExtractionError("Chỉ hỗ trợ liên kết http và https.")
 
 
 async def extract_web_page(url: str) -> tuple[str | None, str]:
@@ -30,7 +30,7 @@ async def extract_web_page(url: str) -> tuple[str | None, str]:
     title, text = await run_in_threadpool(_extract_main_content, html, url)
     text = clean_text(text)
     if len(text) < MIN_CONTENT_CHARS:
-        raise ExtractionError("Not enough readable content on this page")
+        raise ExtractionError("Trang web này có quá ít nội dung đọc được.")
     return title, text
 
 
@@ -67,18 +67,18 @@ async def _fetch_page(url: str) -> str:
                     url = urljoin(url, resp.headers.get("location", ""))
                     continue
                 if resp.status_code != 200:
-                    raise ExtractionError(f"Cannot open the link (HTTP {resp.status_code})")
+                    raise ExtractionError(f"Không mở được liên kết (HTTP {resp.status_code}).")
                 if "html" not in resp.headers.get("content-type", ""):
-                    raise ExtractionError("The link does not point to a web page")
+                    raise ExtractionError("Liên kết này không dẫn tới trang web.")
 
                 body = bytearray()
                 async for chunk in resp.aiter_bytes():
                     body.extend(chunk)
                     if len(body) > MAX_PAGE_BYTES:
-                        raise ExtractionError("The page is too large")
+                        raise ExtractionError("Trang web quá lớn.")
                 return body.decode(resp.encoding or "utf-8", errors="ignore")
 
-    raise ExtractionError("Too many redirects")
+    raise ExtractionError("Liên kết chuyển hướng quá nhiều lần.")
 
 
 async def _ensure_public_host(url: str) -> None:
@@ -88,8 +88,8 @@ async def _ensure_public_host(url: str) -> None:
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(hostname, None)
     except socket.gaierror as e:
-        raise ExtractionError("Cannot resolve the link host") from e
+        raise ExtractionError("Không tìm thấy tên miền của liên kết.") from e
 
     for info in infos:
         if not ipaddress.ip_address(info[4][0]).is_global:
-            raise ExtractionError("This link is not allowed")
+            raise ExtractionError("Không hỗ trợ liên kết này.")

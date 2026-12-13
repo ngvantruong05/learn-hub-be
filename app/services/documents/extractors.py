@@ -40,7 +40,7 @@ def from_text(
     """Keeps the whole text: generation trims it to its budget and chat searches all of it."""
     text = clean_text(text)
     if not text:
-        raise ExtractionError("No readable text found")
+        raise ExtractionError("Không đọc được chữ nào trong tài liệu.")
 
     return SourceContent(source_type, ExtractionInfo(method=method), chunks=split_paragraphs(text))
 
@@ -89,7 +89,7 @@ def _from_pages(pages: list[str]) -> SourceContent:
     # Page markers let the AI cite where each question comes from
     marked = [f"[Page {i}]\n{page}" for i, page in enumerate(pages, 1) if page]
     if not marked:
-        raise ExtractionError("No readable text found")
+        raise ExtractionError("Không đọc được chữ nào trong tài liệu.")
 
     return SourceContent(
         SourceType.FILE, ExtractionInfo(method="pdf_text", pages=len(pages)), chunks=marked

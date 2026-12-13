@@ -75,10 +75,11 @@ class GenerationService:
 
         active = await self.repository.count_active(owner_id)
         if active >= self.limits.max_active:
-            raise TooManyRequestsError("Please wait for your current quizzes to finish")
+            raise TooManyRequestsError("Hãy chờ các bộ đề đang tạo hoàn tất.")
         if await self.repository.count_billable_since(owner_id, since) >= self.limits.max_per_day:
             raise TooManyRequestsError(
-                f"Daily limit of {self.limits.max_per_day} AI quizzes reached, try again tomorrow"
+                f"Bạn đã dùng hết {self.limits.max_per_day} lượt tạo đề bằng AI hôm nay, "
+                "hãy thử lại vào ngày mai."
             )
         await self.quiz_service.ensure_quota(owner_id, reserved=active)
 
@@ -124,7 +125,9 @@ class GenerationService:
             except Exception:
                 logger.exception("Quiz generation %s failed", generation_id)
                 await self.repository.set_status(
-                    generation_id, GenerationStatus.FAILED, error="Unexpected error"
+                    generation_id,
+                    GenerationStatus.FAILED,
+                    error="Đã có lỗi xảy ra khi tạo đề, vui lòng thử lại.",
                 )
             else:
                 await self.repository.set_status(
@@ -137,7 +140,7 @@ class GenerationService:
     async def get(self, generation_id: str, owner_id: str) -> Generation:
         doc = await self.repository.get(generation_id, owner_id)
         if doc is None:
-            raise NotFoundError("Generation not found")
+            raise NotFoundError("Không tìm thấy yêu cầu tạo đề.")
         return Generation.model_validate(doc)
 
     async def list_recent(self, owner_id: str, limit: int = 10) -> list[Generation]:

@@ -18,7 +18,7 @@ def extract_pdf_pages(data: bytes, max_pages: int) -> tuple[int, list[str] | Non
     with _open(data) as document:
         page_count = document.page_count
         if page_count == 0:
-            raise ExtractionError("The PDF has no pages")
+            raise ExtractionError("Tệp PDF không có trang nào.")
         check_page_count(page_count, max_pages)
 
         raw_pages = [page.get_text("text", sort=True) for page in document]
@@ -33,9 +33,9 @@ def _open(data: bytes) -> pymupdf.Document:
     try:
         document = pymupdf.open(stream=data, filetype="pdf")
     except Exception as e:
-        raise ExtractionError("Cannot read the PDF file") from e
+        raise ExtractionError("Không đọc được tệp PDF.") from e
 
     if document.needs_pass:
         document.close()
-        raise ExtractionError("Password-protected PDFs are not supported")
+        raise ExtractionError("Chưa hỗ trợ tệp PDF có mật khẩu.")
     return document

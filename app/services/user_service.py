@@ -39,16 +39,16 @@ class UserService:
         if data.get("username"):
             existing = await self.repository.get_by_username(data["username"])
             if existing and existing["_id"] != uid:
-                raise ConflictError("Username is already taken")
+                raise ConflictError("Tên người dùng này đã có người sử dụng.")
 
         data["updated_at"] = datetime.now(UTC)
         try:
             doc = await self.repository.update(uid, data)
         except DuplicateKeyError as e:
-            raise ConflictError("Username is already taken") from e
+            raise ConflictError("Tên người dùng này đã có người sử dụng.") from e
 
         if doc is None:
-            raise NotFoundError("User not found")
+            raise NotFoundError("Không tìm thấy người dùng.")
         return User.model_validate(doc)
 
     async def is_username_available(self, username: str, uid: str) -> bool:
@@ -58,5 +58,5 @@ class UserService:
     async def _get(self, uid: str) -> User:
         doc = await self.repository.get_by_uid(uid)
         if doc is None:
-            raise NotFoundError("User not found")
+            raise NotFoundError("Không tìm thấy người dùng.")
         return User.model_validate(doc)

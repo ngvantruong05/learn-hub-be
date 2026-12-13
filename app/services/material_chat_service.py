@@ -52,8 +52,8 @@ class MaterialChatService:
         since = datetime.now(UTC) - DAY
         if await self.repository.count_billable_since(viewer_id, since) >= self.limits.max_per_day:
             raise TooManyRequestsError(
-                f"Daily limit of {self.limits.max_per_day} AI chat messages reached, "
-                "try again tomorrow"
+                f"Bạn đã dùng hết {self.limits.max_per_day} lượt hỏi AI hôm nay, "
+                "hãy thử lại vào ngày mai."
             )
 
         material, source = await self.material_service.load_source(material_id, viewer_id)
@@ -137,7 +137,7 @@ class MaterialChatService:
         await self.material_service.get(material_id, viewer_id)
         doc = await self.repository.update_feedback(viewer_id, material_id, message_id, feedback)
         if doc is None:
-            raise NotFoundError("Message not found")
+            raise NotFoundError("Không tìm thấy tin nhắn.")
         return MaterialChatMessage.model_validate(doc)
 
     async def clear_thread(self, material_id: str, viewer_id: str) -> None:

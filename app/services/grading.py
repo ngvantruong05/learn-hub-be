@@ -26,11 +26,11 @@ def grade(question: dict[str, Any], value: bool | int | str) -> bool | None:
         case QuestionType.MULTIPLE_CHOICE:
             # bool is a subclass of int, so true must not pass as option 1
             if type(value) is not int or not 0 <= value < len(question["options"]):
-                raise ValidationAppError("Answer must be a valid option index")
+                raise ValidationAppError("Hãy chọn một phương án hợp lệ.")
             return value == question["answer"]
         case QuestionType.TRUE_FALSE:
             if type(value) is not bool:
-                raise ValidationAppError("Answer must be true or false")
+                raise ValidationAppError("Hãy chọn Đúng hoặc Sai.")
             return value == question["answer"]
         case QuestionType.FILL_BLANK:
             _require_text(value)
@@ -42,9 +42,9 @@ def grade(question: dict[str, Any], value: bool | int | str) -> bool | None:
 
 def _require_text(value: bool | int | str) -> None:
     if not isinstance(value, str) or not value.strip():
-        raise ValidationAppError("Answer must be non-empty text")
+        raise ValidationAppError("Hãy nhập câu trả lời.")
     if len(value) > 2000:
-        raise ValidationAppError("Answer is too long")
+        raise ValidationAppError("Câu trả lời quá dài.")
 
 
 def calculate_score(questions: list[dict[str, Any]], responses: list[dict | None]) -> dict:
