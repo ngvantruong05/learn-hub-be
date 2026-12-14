@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Form, Response, UploadFile, stat
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, GenerationServiceDep, MaterialServiceDep
-from app.api.uploads import read_upload
+from app.api.uploads import read_upload, upload_body_limit
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.schemas.generation import Generation, GenerationOptions, Language, SourceType
@@ -19,7 +19,12 @@ from app.services.material_service import MaterialService
 router = APIRouter(prefix="/quiz-generations", tags=["quiz generations"])
 
 
-@router.post("", response_model=Generation, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "",
+    response_model=Generation,
+    status_code=status.HTTP_202_ACCEPTED,
+    max_body_size=upload_body_limit(get_settings().max_upload_mb),
+)
 async def create_generation(
     response: Response,
     current_user: CurrentUser,

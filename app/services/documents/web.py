@@ -58,11 +58,12 @@ def _extract_main_content(html: str, url: str) -> tuple[str | None, str]:
 
 
 async def _fetch_page(url: str) -> str:
-    async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
+    # No kept-alive connections: each request goes to the address checked just before it
+    limits = httpx.Limits(max_keepalive_connections=0)
+    async with httpx.AsyncClient(timeout=15, follow_redirects=False, limits=limits) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            await _ensure_public_host(url)
-            headers = {"User-Agent": USER_AGENT}
-            async with client.stream("GET", url, headers=headers) as resp:
+            target, headers, extensions = await _pin_public_address(url)
+            async with client.stream("GET", target, headers=headers, extensions=extensions) as resp:
                 if resp.is_redirect:
                     url = urljoin(url, resp.headers.get("location", ""))
                     continue
@@ -81,15 +82,30 @@ async def _fetch_page(url: str) -> str:
     raise ExtractionError("Liên kết chuyển hướng quá nhiều lần.")
 
 
-async def _ensure_public_host(url: str) -> None:
-    """Blocks localhost, private networks and cloud metadata addresses (SSRF)."""
+async def _pin_public_address(url: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
+    """Blocks localhost, private networks and cloud metadata addresses (SSRF).
+
+    The host is resolved once and the request is sent to that checked address, so a DNS
+    answer that changes between the check and the connection cannot reach them.
+    """
     check_url(url)
-    hostname = urlparse(url).hostname
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(hostname, None)
+        target = httpx.URL(url)
+    except httpx.InvalidURL as e:
+        raise ExtractionError("Liên kết không hợp lệ.") from e
+    host = target.raw_host.decode("ascii")
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except socket.gaierror as e:
         raise ExtractionError("Không tìm thấy tên miền của liên kết.") from e
 
-    for info in infos:
-        if not ipaddress.ip_address(info[4][0]).is_global:
-            raise ExtractionError("Không hỗ trợ liên kết này.")
+    addresses = [ipaddress.ip_address(info[4][0]) for info in infos]
+    if not addresses or not all(address.is_global for address in addresses):
+        raise ExtractionError("Không hỗ trợ liên kết này.")
+    # IPv4 first, the server may have no IPv6 route
+    address = min(addresses, key=lambda a: a.version)
+
+    headers = {"User-Agent": USER_AGENT, "Host": target.netloc.decode("ascii")}
+    # TLS still checks the certificate against the real host name
+    extensions = {"sni_hostname": host} if target.scheme == "https" else {}
+    return target.copy_with(host=str(address)), headers, extensions

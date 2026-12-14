@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Query, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, MaterialServiceDep
-from app.api.uploads import read_upload
+from app.api.uploads import read_upload, upload_body_limit
 from app.core.config import get_settings
 from app.repositories.material_repository import MaterialFilter
 from app.schemas.material import (
@@ -33,7 +33,12 @@ async def search_materials(
     return await service.search(f, sort, page, page_size)
 
 
-@router.post("", response_model=Material, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=Material,
+    status_code=status.HTTP_201_CREATED,
+    max_body_size=upload_body_limit(get_settings().max_material_mb),
+)
 async def upload_material(
     file: UploadFile,
     response: Response,
