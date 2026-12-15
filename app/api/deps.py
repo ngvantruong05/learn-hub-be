@@ -44,7 +44,7 @@ CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 
 
 def get_user_service(db: Database) -> UserService:
-    return UserService(UserRepository(db))
+    return UserService(UserRepository(db), get_file_storage())
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
