@@ -61,7 +61,7 @@ class ChatGenerationResult:
 
 class QuizGenerator(Protocol):
     async def generate_quiz(
-        self, source: SourceContent, options: GenerationOptions
+        self, source: SourceContent, options: GenerationOptions, existing: list[str] | None = None
     ) -> GenerationResult: ...
 
 
@@ -211,11 +211,12 @@ class _GeminiRunner:
 
 class GeminiQuizGenerator(_GeminiRunner):
     async def generate_quiz(
-        self, source: SourceContent, options: GenerationOptions
+        self, source: SourceContent, options: GenerationOptions, existing: list[str] | None = None
     ) -> GenerationResult:
+        """`existing` lists the questions already made, when only the missing ones are asked for."""
         async with self.source_part(source) as part:
             parsed, usage = await self.generate_structured(
-                contents=[part, build_quiz_prompt(options, source.title)],
+                contents=[part, build_quiz_prompt(options, source.title, existing)],
                 system_instruction=QUIZ_SYSTEM_PROMPT,
                 response_schema=GeneratedQuiz,
                 temperature=0.7,

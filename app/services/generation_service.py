@@ -7,9 +7,16 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.exceptions import AppError, NotFoundError, TooManyRequestsError
 from app.repositories.generation_repository import GenerationRepository
-from app.schemas.generation import Generation, GenerationOptions, GenerationStatus, SourceType
+from app.schemas.generation import (
+    GeneratedQuiz,
+    Generation,
+    GenerationOptions,
+    GenerationStatus,
+    SourceType,
+    TokenUsage,
+)
 from app.services.ai.gemini import QuizGenerator
-from app.services.ai.quiz_mapper import to_quiz
+from app.services.ai.quiz_mapper import collect_questions, to_quiz
 from app.services.documents.content import MAX_TEXT_CHARS, SourceContent
 from app.services.quiz_service import QuizService
 
@@ -18,6 +25,8 @@ SourceLoader = Callable[[], Awaitable[SourceContent]]
 logger = logging.getLogger(__name__)
 
 DAY = timedelta(days=1)
+# Extra AI calls for the questions still missing when some came back broken or repeated
+MAX_TOP_UPS = 2
 
 
 @dataclass
@@ -115,9 +124,11 @@ class GenerationService:
                 await self.repository.set_fields(
                     generation_id, extraction=source.extraction.model_dump()
                 )
-                result = await self.generator.generate_quiz(source, options)
-                await self.repository.set_fields(generation_id, usage=result.usage.model_dump())
-                quiz = await self.quiz_service.create(owner_id, to_quiz(result.quiz, options))
+                # The app shows the quiz as being saved once the usage is stored, so it is
+                # only stored after the last AI call
+                replies, usage = await self._ask_ai(source, options)
+                await self.repository.set_fields(generation_id, usage=usage.model_dump())
+                quiz = await self.quiz_service.create(owner_id, to_quiz(replies, options))
             except AppError as e:
                 await self.repository.set_status(
                     generation_id, GenerationStatus.FAILED, error=e.message
@@ -133,6 +144,37 @@ class GenerationService:
                 await self.repository.set_status(
                     generation_id, GenerationStatus.COMPLETED, quiz_id=quiz.id
                 )
+
+    async def _ask_ai(
+        self, source: SourceContent, options: GenerationOptions
+    ) -> tuple[list[GeneratedQuiz], TokenUsage]:
+        """Asks the AI for the quiz, then again for the questions still missing."""
+        result = await self.generator.generate_quiz(source, options)
+        replies, usage = [result.quiz], result.usage
+
+        for _ in range(MAX_TOP_UPS):
+            questions = collect_questions(replies, options)
+            missing = options.question_count - len(questions)
+            if missing <= 0:
+                break
+            try:
+                result = await self.generator.generate_quiz(
+                    source,
+                    options.model_copy(update={"question_count": missing}),
+                    existing=[q.question for q in questions],
+                )
+            except AppError as e:
+                if not questions:
+                    raise
+                # The questions already made are still worth a quiz
+                logger.warning("Asking for %d missing questions failed: %s", missing, e.message)
+                break
+            replies.append(result.quiz)
+            usage = _combined(usage, result.usage)
+            if len(collect_questions(replies, options)) == len(questions):
+                # Nothing new came back, the material has nothing more to ask about
+                break
+        return replies, usage
 
     async def used_today(self, owner_id: str) -> int:
         return await self.repository.count_billable_since(owner_id, datetime.now(UTC) - DAY)
@@ -157,3 +199,12 @@ class GenerationService:
         if doc.get("quiz_id") and not await self.quiz_service.exists(doc["quiz_id"]):
             return None
         return Generation.model_validate(doc)
+
+
+def _combined(first: TokenUsage, more: TokenUsage) -> TokenUsage:
+    return TokenUsage(
+        model=first.model,
+        prompt_tokens=first.prompt_tokens + more.prompt_tokens,
+        output_tokens=first.output_tokens + more.output_tokens,
+        total_tokens=first.total_tokens + more.total_tokens,
+    )

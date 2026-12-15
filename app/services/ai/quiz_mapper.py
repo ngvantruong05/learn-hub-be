@@ -8,12 +8,30 @@ from app.services.ai.formulas import repair_formulas, unwrap_formula
 question_adapter = TypeAdapter(Question)
 
 
-def to_quiz(generated: GeneratedQuiz, options: GenerationOptions) -> QuizCreate:
-    """Turns the raw AI output into a valid quiz, dropping broken or repeated questions."""
+def to_quiz(replies: list[GeneratedQuiz], options: GenerationOptions) -> QuizCreate:
+    """Turns the raw AI output into a valid quiz. The first reply names the quiz, later
+    ones only add the questions that were missing."""
+    questions = collect_questions(replies, options)
+    if not questions:
+        raise AppError("AI không tạo được câu hỏi nào từ tài liệu này.")
+
+    first = replies[0]
+    return QuizCreate(
+        title=(first.title.strip() or "Untitled quiz")[:200],
+        description=first.description.strip()[:2000] or None,
+        categories=list(dict.fromkeys(first.categories))[:5],
+        difficulty=options.difficulty,
+        is_public=options.is_public,
+        questions=questions[: options.question_count],
+    )
+
+
+def collect_questions(replies: list[GeneratedQuiz], options: GenerationOptions) -> list[Question]:
+    """The valid questions of the requested types, dropping broken or repeated ones."""
     allowed = set(options.question_types)
     questions, seen = [], set()
 
-    for item in generated.questions:
+    for item in (item for reply in replies for item in reply.questions):
         if item.type not in allowed:
             continue
         key = " ".join(item.question.lower().split())
@@ -23,18 +41,7 @@ def to_quiz(generated: GeneratedQuiz, options: GenerationOptions) -> QuizCreate:
         if question is not None:
             seen.add(key)
             questions.append(question)
-
-    if not questions:
-        raise AppError("AI không tạo được câu hỏi nào từ tài liệu này.")
-
-    return QuizCreate(
-        title=(generated.title.strip() or "Untitled quiz")[:200],
-        description=generated.description.strip()[:2000] or None,
-        categories=list(dict.fromkeys(generated.categories))[:5],
-        difficulty=options.difficulty,
-        is_public=options.is_public,
-        questions=questions[: options.question_count],
-    )
+    return questions
 
 
 def to_question(item: GeneratedQuestion) -> Question | None:

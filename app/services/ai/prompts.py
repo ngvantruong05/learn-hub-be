@@ -58,7 +58,9 @@ LANGUAGE_HINTS = {
 }
 
 
-def build_quiz_prompt(options: GenerationOptions, title: str | None = None) -> str:
+def build_quiz_prompt(
+    options: GenerationOptions, title: str | None = None, existing: list[str] | None = None
+) -> str:
     types = ", ".join(t.value for t in dict.fromkeys(options.question_types))
     categories = ", ".join(c.value for c in Category)
     lines = [
@@ -70,6 +72,12 @@ def build_quiz_prompt(options: GenerationOptions, title: str | None = None) -> s
     ]
     if title:
         lines.insert(0, f'The material is titled "{title}".')
+    if existing:
+        lines.append(
+            "The quiz already has the questions below. Ask about other points of the "
+            "material and never repeat them:"
+        )
+        lines.extend(f"- {question[:200]}" for question in existing)
     return "\n".join(lines)
 
 
