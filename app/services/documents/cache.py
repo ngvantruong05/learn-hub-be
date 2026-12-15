@@ -41,9 +41,9 @@ class SourceCache:
 
 
 def _size_of(source: SourceContent) -> int:
-    if source.data is not None:
-        return len(source.data)
-    return sum(sys.getsizeof(chunk) for chunk in source.chunks or [])
+    # PDFs with figures keep both the file and its text
+    size = len(source.data) if source.data is not None else 0
+    return size + sum(sys.getsizeof(chunk) for chunk in source.chunks or [])
 
 
 def _copy(source: SourceContent) -> SourceContent:

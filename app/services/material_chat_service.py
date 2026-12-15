@@ -61,6 +61,9 @@ class MaterialChatService:
         history = [(doc["role"], doc["text"]) for doc in existing[-6:]]
 
         if source.chunks is not None:
+            # Answers come from the matching text. A PDF kept whole for its figures is not
+            # sent again with every question.
+            source.data = None
             retrieval_query = _build_retrieval_query(question, history)
             selected, truncated = select_relevant_chunks(
                 source.chunks, retrieval_query, self.limits.max_context_chars

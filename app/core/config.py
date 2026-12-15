@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # Gemini reads PDFs up to 50 MB, page count is the limit users actually see
     max_upload_mb: int = 50
     max_document_pages: int = 300
+    # PDFs with many figures are sent whole so the AI sees them. Each page costs about
+    # 560 tokens on top of its text, so longer ones are still read as text.
+    max_figure_pdf_pages: int = 60
     max_concurrent_generations: int = 3
 
 

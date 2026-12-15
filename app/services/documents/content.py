@@ -30,6 +30,7 @@ class SourceContent:
     extraction: ExtractionInfo
     # Text sources are kept as chunks (pages or paragraph groups) so they can be trimmed
     chunks: list[str] | None = None
+    # The file itself, which the AI reads instead of the text when both are set
     data: bytes | None = None
     mime_type: str | None = None
     title: str | None = None
@@ -41,7 +42,8 @@ class SourceContent:
         return CHUNK_SEPARATOR.join(self.chunks) if self.chunks is not None else None
 
     def limit_to(self, budget: int) -> None:
-        if self.chunks is None:
+        # Nothing is trimmed when the whole file is sent
+        if self.chunks is None or self.data is not None:
             return
         self.chunks, truncated = fit_to_budget(self.chunks, budget)
         self.extraction.chars = len(self.text)
