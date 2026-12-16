@@ -55,8 +55,11 @@ def to_question(item: GeneratedQuestion) -> Question | None:
 
     match item.type:
         case QuestionType.MULTIPLE_CHOICE:
-            options = [repair_formulas(o) for o in _clean_list(item.options)]
-            data.update(options=options, answer=item.correct_option)
+            options = _clean_list(item.options)
+            data.update(
+                options=[repair_formulas(o) for o in options],
+                answer=_correct_index(item, options),
+            )
         case QuestionType.TRUE_FALSE:
             data["answer"] = item.is_true
         case QuestionType.FILL_BLANK:
@@ -69,6 +72,16 @@ def to_question(item: GeneratedQuestion) -> Question | None:
         return question_adapter.validate_python(data)
     except ValidationError:
         return None
+
+
+def _correct_index(item: GeneratedQuestion, options: list[str]) -> int | None:
+    """`correct_option` counts the options as the AI wrote them, so it has to move when a
+    blank or repeated one before it was dropped."""
+    written, index = item.options or [], item.correct_option
+    if index is None or not 0 <= index < len(written):
+        return None
+    correct = written[index].strip()
+    return options.index(correct) if correct in options else None
 
 
 def _clean_list(values: list[str] | None) -> list[str]:

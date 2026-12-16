@@ -77,12 +77,17 @@ def fit_to_budget(chunks: list[str], budget: int) -> tuple[list[str], bool]:
 
 
 def split_paragraphs(text: str, size: int = 2000) -> list[str]:
+    """Groups paragraphs into chunks of about `size` characters. Word files and pasted text
+    rarely have blank lines between paragraphs, so a bigger block is split at its lines."""
     chunks, current = [], ""
-    for paragraph in text.split("\n\n"):
-        if current and len(current) + len(paragraph) > size:
-            chunks.append(current)
-            current = ""
-        current = f"{current}\n\n{paragraph}" if current else paragraph
+    for block in text.split(CHUNK_SEPARATOR):
+        pieces = [block] if len(block) <= size else block.split("\n")
+        for i, piece in enumerate(pieces):
+            if current and len(current) + len(piece) > size:
+                chunks.append(current)
+                current = ""
+            joint = "\n" if i else CHUNK_SEPARATOR
+            current = f"{current}{joint}{piece}" if current else piece
     if current:
         chunks.append(current)
     return chunks

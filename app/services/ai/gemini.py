@@ -27,8 +27,8 @@ from app.services.documents.content import SourceContent
 
 logger = logging.getLogger(__name__)
 
-# Overloaded or temporarily failing model, worth trying the next one
-RETRYABLE_STATUS_CODES = {429, 500, 503, 504}
+# Overloaded, temporarily failing or shut down (404) model, worth trying the next one
+RETRYABLE_STATUS_CODES = {404, 429, 500, 503, 504}
 # Extra attempts on the same model when the JSON comes back broken
 INVALID_RESPONSE_RETRIES = 1
 # Bigger files, like long scanned PDFs, go through the Files API once instead of being
@@ -99,13 +99,11 @@ class _GeminiRunner:
         contents: list[types.Part | str],
         system_instruction: str,
         response_schema: type[T],
-        temperature: float,
     ) -> tuple[T, TokenUsage]:
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
             response_mime_type="application/json",
             response_schema=response_schema,
-            temperature=temperature,
             thinking_config=self.thinking,
         )
 
@@ -219,7 +217,6 @@ class GeminiQuizGenerator(_GeminiRunner):
                 contents=[part, build_quiz_prompt(options, source.title, existing)],
                 system_instruction=QUIZ_SYSTEM_PROMPT,
                 response_schema=GeneratedQuiz,
-                temperature=0.7,
             )
         return GenerationResult(parsed, usage)
 
@@ -240,7 +237,6 @@ class GeminiMaterialChat(_GeminiRunner):
                 contents=[part, build_chat_prompt(filename, question, history)],
                 system_instruction=CHAT_SYSTEM_PROMPT,
                 response_schema=GeneratedChatReply,
-                temperature=0.3,
             )
         return ChatGenerationResult(parsed, usage)
 

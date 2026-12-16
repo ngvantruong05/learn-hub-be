@@ -126,7 +126,7 @@ class GenerationService:
                 )
                 # The app shows the quiz as being saved once the usage is stored, so it is
                 # only stored after the last AI call
-                replies, usage = await self._ask_ai(source, options)
+                replies, usage = await self._ask_ai(generation_id, source, options)
                 await self.repository.set_fields(generation_id, usage=usage.model_dump())
                 quiz = await self.quiz_service.create(owner_id, to_quiz(replies, options))
             except AppError as e:
@@ -146,7 +146,7 @@ class GenerationService:
                 )
 
     async def _ask_ai(
-        self, source: SourceContent, options: GenerationOptions
+        self, generation_id: str, source: SourceContent, options: GenerationOptions
     ) -> tuple[list[GeneratedQuiz], TokenUsage]:
         """Asks the AI for the quiz, then again for the questions still missing."""
         result = await self.generator.generate_quiz(source, options)
@@ -165,6 +165,8 @@ class GenerationService:
                 )
             except AppError as e:
                 if not questions:
+                    # The first call was paid for, so the job still counts in the daily limit
+                    await self.repository.set_fields(generation_id, usage=usage.model_dump())
                     raise
                 # The questions already made are still worth a quiz
                 logger.warning("Asking for %d missing questions failed: %s", missing, e.message)
